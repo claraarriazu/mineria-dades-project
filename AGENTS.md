@@ -22,11 +22,17 @@ docs/
   competition.md     # Kaggle competition text + rules
   data-notes.md      # verified data facts
 data/
-  raw/               # train.csv, test.csv as downloaded from Kaggle (never modify, not committed)
+  raw/               # train.csv, test.csv as downloaded from Kaggle (never modify)
+  processed/         # derived datasets written by our code
+submissions/         # generated submission CSVs
 ```
-Planned, to be created as needed: `notebooks/` for EDA and experiments, `src/` for reusable pipeline code, and `submissions/` for generated CSVs (not committed).
+`data/raw/`, `data/processed/` and `submissions/` are tracked in git with an empty `.gitkeep` only. Their **contents are git-ignored** because of the competition's no-redistribution rule. Everyone must use these exact paths, and code must load data from `data/raw/train.csv` and `data/raw/test.csv` using paths relative to the repo root.
+
+Planned, to be created as needed: `notebooks/` for EDA and experiments and `src/` for reusable pipeline code.
 
 ## Setup
+- **Data:** each team member downloads `train.csv` and `test.csv` from the Kaggle competition's Data tab and puts them in `data/raw/`. Keep the file names unchanged.
+- If `data/raw/train.csv` is missing, tell the user to download it. Don't look for the data anywhere else.
 - Python 3.14 on Windows. Currently installed: `pandas`, `numpy`, `scikit-learn`, `matplotlib`.
 - Add other libraries (e.g. `lightgbm`, `catboost`, `xgboost`, `seaborn`) to a `requirements.txt` when you introduce them.
 - Read the CSVs with the default UTF-8 encoding. On the Windows console set `PYTHONIOENCODING=utf-8` so accents print correctly.

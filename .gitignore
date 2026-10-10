@@ -1,8 +1,13 @@
-# Competition data: no redistribution allowed (see docs/competition.md -> Rules)
-data/
+# Competition data: no redistribution allowed (see docs/competition.md -> Rules).
+# Folder structure is kept via .gitkeep; contents are ignored.
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
 
 # Generated outputs
-submissions/
+submissions/*
+!submissions/.gitkeep
 
 # Python
 __pycache__/
