@@ -1,0 +1,11 @@
+# Competition data: no redistribution allowed (see docs/competition.md -> Rules)
+data/
+
+# Generated outputs
+submissions/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
