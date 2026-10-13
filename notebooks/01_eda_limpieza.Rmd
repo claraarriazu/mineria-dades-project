@@ -1,0 +1,556 @@
+---
+title: "ETR Travel Spending: EDA y limpieza de datos"
+subtitle: "Primera entrega"
+author: "Equipo (añadir integrantes)"
+date: "`r Sys.Date()`"
+lang: es
+output:
+  html_document:
+    toc: true
+    toc_depth: 2
+    number_sections: true
+    code_folding: show
+    theme: readable
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 4.5)
+# Las rutas son relativas a la raíz del repositorio, tanto si se compila desde notebooks/ como desde la raíz.
+root <- if (file.exists("data/raw/train.csv")) "." else ".."
+knitr::opts_knit$set(root.dir = normalizePath(root))
+```
+
+# Objetivo
+
+Cada fila es un viaje y la variable respuesta es `GASTOFI_TOTAL`, el gasto
+total en euros. En esta entrega hacemos el análisis exploratorio (EDA), la
+limpieza y la creación de variables nuevas. Todavía no entrenamos ningún modelo.
+
+Cada apartado sigue el mismo esquema: **qué miramos**, **qué encontramos** y
+**qué decidimos**. Las reglas de limpieza se aplican **igual a train y test**,
+y ninguna usa el target ni estadísticas calculadas sobre test. Los resultados
+se guardan en `data/processed/` y los ficheros de `data/raw/` no se modifican.
+
+Solo se usa R base y `knitr`: `install.packages(c("rmarkdown", "knitr"))`.
+
+```{r carga}
+leer <- function(path) read.csv(path, fileEncoding = "UTF-8", stringsAsFactors = FALSE,
+                                check.names = FALSE, na.strings = c("", "NA"))
+train <- leer("data/raw/train.csv")
+test  <- leer("data/raw/test.csv")
+
+stopifnot(identical(setdiff(names(train), "GASTOFI_TOTAL"), names(test)),
+          !anyDuplicated(train$ID), !anyDuplicated(test$ID),
+          length(intersect(train$ID, test$ID)) == 0)
+
+knitr::kable(data.frame(conjunto = c("train", "test"),
+                        filas = c(nrow(train), nrow(test)),
+                        columnas = c(ncol(train), ncol(test))))
+```
+
+Train y test tienen las mismas predictoras en el mismo orden, y sus IDs son
+únicos y no se solapan. `ID` solo identifica el viaje y no se usará como predictora.
+
+# Análisis exploratorio
+
+## Tipos y variables constantes
+
+```{r tipos}
+table(vapply(train, function(x) class(x)[1], ""))
+constantes <- names(train)[vapply(train, function(x) length(unique(na.omit(x))) <= 1, TRUE)]
+constantes
+```
+
+- Casi todas las variables son categóricas (`character`).
+- `ANYO` y `MES` toman un único valor (2025 / Agosto) en train y en test: no
+  aportan información y se eliminan.
+- `CCAA_RESIDENCIA` se lee como número, pero es un código de comunidad
+  autónoma: la tratamos como categórica.
+- `MH` y `VIVSEC` no aparecen en el diccionario de la competición; se
+  conservan tal cual.
+
+## Variable respuesta
+
+```{r target, fig.height=4}
+summary(train$GASTOFI_TOTAL)
+par(mfrow = c(1, 2))
+hist(train$GASTOFI_TOTAL, breaks = 50, col = "#257C89", border = "white",
+     main = "GASTOFI_TOTAL", xlab = "euros")
+hist(log1p(train$GASTOFI_TOTAL), breaks = 50, col = "#257C89", border = "white",
+     main = "log(1 + GASTOFI_TOTAL)", xlab = "log euros")
+```
+
+**Qué encontramos:** el gasto es muy asimétrico. La mediana es de 346 €, pero
+la media sube a 509 € por una cola de viajes caros que llega a unos 6.000 €.
+Con el logaritmo la distribución queda aproximadamente simétrica.
+
+Como la competición mide el RMSE **en euros**, conviene saber qué viajes
+concentran el error:
+
+```{r target-caros}
+y <- train$GASTOFI_TOTAL
+caros <- y >= quantile(y, 0.95)
+pct <- function(x) sprintf("%.0f %%", 100 * mean(x))
+knitr::kable(data.frame(
+  grupo = c("5 % de viajes más caros", "Todos los viajes"),
+  gasto_minimo = c(round(min(y[caros])), round(min(y))),
+  al_extranjero = c(pct(train$PAISDEST[caros] != "España"), pct(train$PAISDEST != "España")),
+  en_avion = c(pct(train$TRANSPRIN[caros] == "Transporte aéreo"), pct(train$TRANSPRIN == "Transporte aéreo"))))
+peso_caros <- sum((y[caros] - mean(y))^2) / sum((y - mean(y))^2)
+```
+
+El 5 % de viajes más caros (más de `r round(min(y[caros]))` €) acumula el
+**`r round(100 * peso_caros)` %** de la variabilidad del gasto (suma de
+desviaciones al cuadrado). Son sobre todo viajes al extranjero y en avión.
+
+**Decisión:** probaremos modelos con `log1p(GASTOFI_TOTAL)` porque la
+distribución es más simétrica, pero las predicciones se devolverán a euros
+antes de calcular el RMSE. Como el RMSE en euros depende mucho de los viajes
+caros, compararemos también con modelos sobre el gasto sin transformar.
+
+## Valores ausentes
+
+```{r missing, fig.height=6}
+pct_na <- sort(100 * colMeans(is.na(train)), decreasing = TRUE)
+pct_na <- pct_na[pct_na > 0]
+par(mar = c(4, 11, 2, 1))
+barplot(rev(pct_na), horiz = TRUE, las = 1, cex.names = 0.7, col = "#257C89",
+        xlab = "% NA en train", main = "Variables con valores ausentes")
+# Diferencia máxima entre el % de NA de train y el de test, en puntos.
+max(abs(100 * colMeans(is.na(train[names(test)])) - 100 * colMeans(is.na(test))))
+```
+
+Hay muchas columnas con más de un 60 % de ausencias, y test sigue el mismo
+patrón que train. Sospechamos que la mayoría son **ausencias estructurales**:
+preguntas del cuestionario que solo se hacen en algunos viajes. Por ejemplo,
+solo tiene sentido preguntar si la aerolínea era de bajo coste (`LOW_COST`)
+cuando el viaje se hizo en avión.
+
+Para comprobarlo, para cada variable definimos en qué viajes creemos que se
+hace la pregunta. Después miramos sus NA: si un NA está en un viaje donde la
+pregunta no se hace, el NA queda **explicado** (la respuesta "no aplica"). Si
+está en un viaje donde sí se hace, es un dato que **falta de verdad**.
+
+Las reglas se definen una sola vez y se reutilizan en la limpieza.
+
+```{r reglas}
+desplaz      <- "Desplazamiento al centro de trabajo"
+coche_propio <- "Automóvil u otros vehículos particulares propios o cedidos"
+no_mercado   <- c("Vivienda en propiedad", "Otros alojamientos no de mercado",
+                  "Viviendas de familiares, amigos o empresa cedidas gratuitamente",
+                  "Viviendas de uso compartido (multipropiedad)", "Viviendas intercambiadas")
+sin_paquete  <- function(d) d$PAQUETE %in% c("No", "No sabe") | d$TIPOVIAJ == desplaz
+
+# Cada regla: variables a las que afecta, cuándo se pregunta (texto) y
+# función que marca los viajes en los que la pregunta NO se hace.
+reglas <- list(
+  list(vars = "LOW_COST", nombre = "LOW_COST", texto = "viaja en avión",
+       no_pregunta = function(d) d$TRANSPRIN != "Transporte aéreo"),
+  list(vars = "AVE", nombre = "AVE", texto = "viaja en tren",
+       no_pregunta = function(d) d$TRANSPRIN != "Tren"),
+  list(vars = "NESTR_PPAL", nombre = "NESTR_PPAL", texto = "se aloja en un hotel",
+       no_pregunta = function(d) d$ALOJAPRIN != "Hotel o apartahotel"),
+  list(vars = "SITPROF", nombre = "SITPROF", texto = "la persona trabaja",
+       no_pregunta = function(d) d$RELAECON %in% c("Jubilado", "Parado", "Resto inactivos")),
+  list(vars = c(grep("^VIAJA_", names(train), value = TRUE), "PAQUETE", "GASTO_PAQ"),
+       nombre = "VIAJA_*, PAQUETE, GASTO_PAQ", texto = "no es un desplazamiento al trabajo",
+       no_pregunta = function(d) d$TIPOVIAJ == desplaz),
+  list(vars = grep("^ACTI_", names(train), value = TRUE),
+       nombre = "ACTI_*", texto = "no es un desplazamiento al trabajo",
+       no_pregunta = function(d) d$TIPOVIAJ == desplaz),
+  list(vars = c("PAQ_TRANSP", "PAQ_ALOJA", "PAQ_COMBEB", "PAQ_ACT", "ANT_PAQ", "RESERV_PAQ"),
+       nombre = "PAQ_*, ANT_PAQ, RESERV_PAQ", texto = "ha contratado un paquete turístico",
+       no_pregunta = sin_paquete),
+  list(vars = "PPAL_TRANSP_PAQ", nombre = "PPAL_TRANSP_PAQ", texto = "el paquete incluye el transporte",
+       no_pregunta = function(d) sin_paquete(d) | d$PAQ_TRANSP %in% "No"),
+  list(vars = "PPAL_ALOJA_PAQ", nombre = "PPAL_ALOJA_PAQ", texto = "el paquete incluye el alojamiento",
+       no_pregunta = function(d) sin_paquete(d) | d$PAQ_ALOJA %in% "No"),
+  list(vars = c("PAGO_TRANS", "PAGO_MANUT"), nombre = "PAGO_TRANS, PAGO_MANUT",
+       texto = "es un viaje de trabajo",
+       no_pregunta = function(d) !d$TIPOVIAJ %in% c("Trabajo", desplaz)),
+  list(vars = "PAGO_ALOJA", nombre = "PAGO_ALOJA", texto = "es un viaje de trabajo con alojamiento de pago",
+       no_pregunta = function(d) !d$TIPOVIAJ %in% c("Trabajo", desplaz) | d$ALOJAPRIN %in% no_mercado),
+  list(vars = c("ANT_ALOJA", "RESERV_ALOJA"), nombre = "ANT_ALOJA, RESERV_ALOJA",
+       texto = "paga el alojamiento y no va incluido en un paquete",
+       no_pregunta = function(d) d$ALOJAPRIN %in% c(no_mercado, "Crucero") |
+         d$PAQ_ALOJA %in% "Sí" | d$TIPOVIAJ == desplaz),
+  list(vars = c("ANT_TRANSP", "RESERV_TRANSP"), nombre = "ANT_TRANSP, RESERV_TRANSP",
+       texto = "no viaja en coche propio y el transporte no va incluido en un paquete",
+       no_pregunta = function(d) d$TRANSPRIN %in% c(coche_propio, "Crucero") |
+         d$PAQ_TRANSP %in% "Sí" | d$TIPOVIAJ == desplaz),
+  list(vars = "FIDELIDAD_DEST", nombre = "FIDELIDAD_DEST",
+       texto = "no es un desplazamiento al trabajo ni un viaje de estudios",
+       no_pregunta = function(d) d$TIPOVIAJ %in% c(desplaz, "Estudio")))
+```
+
+```{r missing-estructura}
+# Para cada regla se resume la primera variable del grupo.
+tabla_na <- do.call(rbind, lapply(reglas, function(r) {
+  na <- is.na(train[[r$vars[1]]])
+  no_preg <- r$no_pregunta(train)
+  data.frame(variables = r$nombre, condicion = r$texto, na_total = sum(na),
+             explicados = sum(na & no_preg), sin_explicar = sum(na & !no_preg),
+             pct_explicados = pct(no_preg[na]))
+}))
+knitr::kable(tabla_na, align = "llrrrr", caption = "Origen de los valores ausentes (train)",
+  col.names = c("Variables", "Solo se pregunta si...", "NA totales",
+                "NA explicados (no se pregunta)", "NA sin explicar", "% NA explicados"))
+```
+
+**Cómo leer la tabla.** `LOW_COST` tiene 5.294 NA y todos son viajes que no
+se hicieron en avión, así que el 100 % de sus NA quedan explicados. Cuando una
+fila agrupa varias variables (por ejemplo `VIAJA_*`), todas siguen la misma regla.
+
+**Qué encontramos:**
+
+- En casi todas las variables de la tabla, **el 100 % de los NA se debe a que
+  la pregunta no se hizo**. Solo quedan sin explicar 30 NA de `SITPROF`
+  (personas sin `RELAECON`) y 6 de `PPAL_ALOJA_PAQ`.
+- Los 109 desplazamientos al centro de trabajo no responden al bloque de
+  compañía, paquete ni actividades: es un cuestionario más corto.
+- Las excepciones son `ACTI_*` y `FIDELIDAD_DEST`, donde la mayoría de los NA
+  no se explican por el tipo de viaje. `FIDELIDAD_DEST` falta exactamente en
+  los mismos viajes que `GRADO_SATISF`, así que las analizamos juntas a continuación.
+
+### Satisfacción y fidelidad
+
+```{r satisfaccion}
+knitr::kable(data.frame(
+  tipo_de_viaje = names(table(train$TIPOVIAJ)),
+  viajes = as.vector(table(train$TIPOVIAJ)),
+  sin_satisfaccion = as.vector(tapply(is.na(train$GRADO_SATISF), train$TIPOVIAJ, pct))))
+knitr::kable(data.frame(satisfaccion = c("informada", "ausente"),
+  gasto_mediano = unname(round(tapply(y, is.na(train$GRADO_SATISF), median)))))
+```
+
+**Qué encontramos:** la satisfacción falta en el 37 % de los viajes. Nunca se
+pregunta en desplazamientos al trabajo ni en viajes de estudio. En el resto
+falta más en los viajes cortos, como los de fin de semana (48 %). Además, los
+viajes sin satisfacción gastan bastante menos (mediana de 217 € frente a 454 €).
+Por tanto, que falte el dato **da información sobre el gasto**.
+
+**Decisión sobre los valores ausentes:**
+
+- Los NA explicados se codifican como la categoría `No aplicable`. Imputarlos
+  con la moda sería inventar una respuesta a una pregunta que no se hizo.
+- El resto de NA categóricos se codifican como `No informado`.
+- `GRADO_SATISF` se deja numérica con sus NA y se crea el indicador
+  `SATISF_NA`. Si un modelo necesita imputarla, se hará dentro de la
+  validación cruzada para no filtrar información entre particiones.
+- No eliminamos filas ni columnas por tener ausencias.
+
+## Qué variables se relacionan con el gasto
+
+Para tener una visión general medimos, para cada predictora, qué parte de la
+variabilidad de `log(gasto)` explica por sí sola. En las numéricas es la
+correlación al cuadrado (R²). En las categóricas es la proporción de
+variabilidad entre categorías (η²), contando el NA como una categoría más.
+
+```{r ranking, fig.height=6}
+ly <- log1p(y)
+eta2 <- function(x) {
+  if (is.numeric(x)) return(cor(x, ly, use = "complete.obs")^2)
+  x <- ifelse(is.na(x), "NA", x)
+  sum((ave(ly, x) - mean(ly))^2) / sum((ly - mean(ly))^2)
+}
+pred <- setdiff(names(test), c("ID", constantes))
+ranking <- sort(vapply(train[pred], eta2, 0), decreasing = TRUE)
+par(mar = c(4, 10, 2, 1))
+barplot(rev(head(ranking, 20)), horiz = TRUE, las = 1, cex.names = 0.75, col = "#257C89",
+        xlab = "Proporción de variabilidad de log(gasto) explicada",
+        main = "Las 20 predictoras más relacionadas con el gasto")
+```
+
+```{r relaciones, fig.height=7}
+par(mfrow = c(2, 2), mar = c(7, 4, 3, 1))
+plot(train$NPERNOC, y, log = "xy", pch = 16, cex = .4, col = "#257C8960",
+     xlab = "NPERNOC", ylab = "GASTOFI_TOTAL", main = "Noches vs gasto (log-log)")
+boxplot(log1p(GASTOFI_TOTAL) ~ PAISDEST, train, las = 2, cex.axis = .7, xlab = "",
+        main = "log gasto por país destino", col = "#EAB660")
+boxplot(log1p(GASTOFI_TOTAL) ~ TIPOVIAJ, train, las = 2, cex.axis = .6, xlab = "",
+        main = "log gasto por tipo de viaje", col = "#EAB660")
+boxplot(log1p(GASTOFI_TOTAL) ~ GASTO_ALOJA, train, xlab = "GASTO_ALOJA",
+        main = "log gasto según si se paga alojamiento", col = "#EAB660")
+```
+
+**Qué encontramos:**
+
+- Las variables del propio viaje son las que más se relacionan con el gasto:
+  el tipo de viaje (`TIPOVIAJ`, 47 %), el alojamiento (`ALOJAPRIN`, 35 %),
+  si se pagó alojamiento (`GASTO_ALOJA`, 28 %), el destino y la duración.
+- `ANT_ALOJA` y `RESERV_ALOJA` salen altas porque su NA indica que el
+  alojamiento no era de pago. Esto confirma que el NA estructural es
+  información y que hay que conservarlo como categoría.
+- Las sociodemográficas (edad, sexo, ingresos, hogar) explican como mucho un
+  2 % cada una.
+- `PROVDEST` sale alta en parte porque tiene 53 categorías: con tantas
+  categorías, η² siempre tiende a ser mayor.
+
+## Categorías poco frecuentes y variables redundantes
+
+```{r cardinalidad}
+cat_vars <- setdiff(names(train)[vapply(train, is.character, TRUE)], c("ID", constantes))
+cardinalidad <- do.call(rbind, lapply(cat_vars, function(v) {
+  n <- table(train[[v]])
+  data.frame(variable = v, categorias = length(n), categorias_menos_30_viajes = sum(n < 30),
+             viajes_en_esas_categorias = sum(n[n < 30]))
+}))
+cardinalidad <- cardinalidad[order(-cardinalidad$categorias), ]
+knitr::kable(head(cardinalidad, 8), row.names = FALSE)
+
+# ¿Cada categoría de A corresponde a una única categoría de B?
+determina <- function(a, b) all(tapply(train[[b]], train[[a]], function(z) length(unique(z))) == 1)
+pares <- list(c("PAISDEST", "DESTESP"), c("PROVDEST", "CCAADEST"), c("NACION", "PAISNACIO"))
+knitr::kable(data.frame(variable = sapply(pares, `[`, 1), determina_a = sapply(pares, `[`, 2),
+                        se_cumple = sapply(pares, function(p) determina(p[1], p[2]))))
+```
+
+**Qué encontramos:**
+
+- `TRANSPRIN`, `ALOJAPRIN` y `MOTIV` tienen entre 4 y 6 categorías con menos
+  de 30 viajes. Un modelo no puede aprender bien de categorías tan pequeñas.
+- `PROVDEST` tiene pocas categorías raras, pero sus 53 categorías suponen
+  muchos parámetros para un modelo con 6.000 viajes.
+- `DESTESP` se deduce de `PAISDEST`, y `PAISNACIO` de `NACION`: son copias de
+  la misma información. `CCAADEST` también se deduce de `PROVDEST`, pero es una
+  versión más agrupada que puede ser útil.
+
+**Decisión:**
+
+- Eliminamos `DESTESP` y `PAISNACIO`.
+- Para `TRANSPRIN` y `MOTIV` creamos versiones agrupadas (ver variables nuevas).
+- Para `PROVDEST` mantenemos también `CCAADEST`. La agrupación o codificación
+  final de las provincias se decidirá en la fase de modelización, dentro de la
+  validación cruzada.
+
+## Valores atípicos y coherencia
+
+```{r outliers}
+fuera_3iqr <- function(x) { q <- quantile(x, c(.25, .75), na.rm = TRUE)
+  sum(x > q[2] + 3 * diff(q) | x < q[1] - 3 * diff(q), na.rm = TRUE) }
+knitr::kable(data.frame(variable = c("GASTOFI_TOTAL", "NPERNOC", "EDAD", "MIEMV"),
+  maximo = sapply(train[c("GASTOFI_TOTAL", "NPERNOC", "EDAD", "MIEMV")], max),
+  valores_extremos_3IQR = sapply(train[c("GASTOFI_TOTAL", "NPERNOC", "EDAD", "MIEMV")], fuera_3iqr)),
+  row.names = FALSE)
+
+knitr::kable(data.frame(
+  comprobacion = c("Miembros del hogar ≠ mayores de 15 + menores de 15",
+                   "Satisfacción fuera de 0-10",
+                   "Destino en España pero DESTESP = No (o al revés)",
+                   "Viaja solo y a la vez con acompañantes"),
+  viajes = with(train, c(
+    sum(MIEMV != MIEMV_15MAS + MIEMV_15MENOS),
+    sum(GRADO_SATISF < 0 | GRADO_SATISF > 10, na.rm = TRUE),
+    sum((PAISDEST == "España") != (DESTESP == "Sí")),
+    sum(VIAJA_SOLO == "Sí" & (VIAJA_PAREJA == "Sí" | VIAJA_HIJOS == "Sí" |
+        VIAJA_AMIGOS == "Sí" | VIAJA_OTROSFAMILIARES == "Sí"), na.rm = TRUE)))))
+```
+
+**Qué encontramos:** hay gastos y duraciones muy por encima del resto (más
+allá de 3 veces el rango intercuartílico), pero son plausibles: viajes largos
+o al extranjero. Ninguna de las comprobaciones de coherencia detecta errores.
+
+**Decisión:** no eliminamos ni recortamos valores extremos. Los viajes caros
+son reales y son precisamente los que más pesan en el RMSE.
+
+# Limpieza
+
+La función `limpiar()` aplica las decisiones del EDA:
+
+1. Quitar espacios sobrantes y corregir erratas del origen (`Autubús`,
+   `travñes`, `presencialemente`).
+2. Eliminar las columnas constantes (`ANYO`, `MES`) y las redundantes
+   (`DESTESP`, `PAISNACIO`).
+3. Aplicar las reglas de ausencias: `No aplicable` si la pregunta no se hizo
+   y `No informado` en el resto de NA categóricos. Las respuestas informadas
+   no se modifican.
+4. Convertir las categóricas a factor, incluida `CCAA_RESIDENCIA`. Test usa
+   exactamente las mismas categorías que train, para que un modelo entrenado en
+   train pueda predecir sobre test sin errores.
+
+```{r limpieza}
+limpiar <- function(d, niveles = NULL) {
+  d[c("ANYO", "MES", "DESTESP", "PAISNACIO")] <- NULL
+  cat_vars <- setdiff(names(d)[vapply(d, is.character, TRUE)], "ID")
+  erratas <- c("Autubús" = "Autobús", "travñes" = "través",
+               "presencialemente" = "presencialmente", "presencialemnte" = "presencialmente")
+  for (v in cat_vars) {
+    d[[v]] <- trimws(gsub("[[:space:]]+", " ", d[[v]]))
+    for (e in names(erratas)) d[[v]] <- gsub(e, erratas[[e]], d[[v]], fixed = TRUE)
+  }
+
+  # Las condiciones se calculan antes de recodificar para que no se afecten entre sí.
+  no_preg <- lapply(reglas, function(r) r$no_pregunta(d))
+  for (i in seq_along(reglas))
+    for (v in reglas[[i]]$vars) d[[v]][is.na(d[[v]]) & no_preg[[i]]] <- "No aplicable"
+
+  for (v in cat_vars) {
+    d[[v]][is.na(d[[v]])] <- "No informado"
+    d[[v]] <- if (is.null(niveles)) factor(d[[v]]) else factor(d[[v]], levels = niveles[[v]])
+  }
+  d$CCAA_RESIDENCIA <- factor(d$CCAA_RESIDENCIA, levels = 1:19)
+  d
+}
+
+train_l <- limpiar(train)
+niveles_train <- lapply(Filter(is.factor, train_l), levels)
+test_l  <- limpiar(test, niveles_train)
+
+# Filas, IDs y target no deben cambiar, y test no puede tener categorías nuevas
+# (si las tuviera, aparecerían como NA al fijar los niveles de train).
+stopifnot(identical(train_l$ID, train$ID), identical(test_l$ID, test$ID),
+          identical(train_l$GASTOFI_TOTAL, train$GASTOFI_TOTAL),
+          !anyNA(Filter(is.factor, test_l)))
+```
+
+```{r recodificados}
+# Total de celdas NA recodificadas en cada conjunto.
+resumen_recod <- function(orig, limpio) {
+  v <- setdiff(names(limpio), c("ID", "GASTOFI_TOTAL"))
+  z <- unlist(lapply(v, function(n) as.character(limpio[[n]])[is.na(orig[[n]])]))
+  c(no_aplicable = sum(z == "No aplicable", na.rm = TRUE),
+    no_informado = sum(z == "No informado", na.rm = TRUE), siguen_NA = sum(is.na(z)))
+}
+knitr::kable(rbind(train = resumen_recod(train, train_l), test = resumen_recod(test, test_l)))
+```
+
+La gran mayoría de las celdas vacías pasan a `No aplicable`. Las que siguen
+como NA son las de `GRADO_SATISF`.
+
+# Variables nuevas
+
+Todas se calculan a partir de las predictoras de cada viaje, nunca con el target.
+
+| Variable | Definición | Motivo |
+|---|---|---|
+| `LOG_NPERNOC` | log(1 + noches) | Reduce la asimetría de la duración |
+| `N_ACTIVIDADES` | Nº de `ACTI_*` = Sí | Viajes más activos pueden gastar más |
+| `N_COMPANIA` | Nº de tipos de acompañante (`VIAJA_*` salvo SOLO) | Aproxima el tamaño del grupo |
+| `N_GASTO_SI` | Nº de partidas `GASTO_*` = Sí | Más partidas con gasto implica más gasto total |
+| `ALOJA_MERCADO` | Alojamiento de pago (Sí) o vivienda propia/cedida (No) | Pagar alojamiento cambia mucho el gasto |
+| `TRANSP_GRUPO` | `TRANSPRIN` agrupado en 7 categorías | Agrupa categorías con muy pocos viajes |
+| `MOTIV_GRUPO` | `MOTIV` agrupado en 4 categorías | Ídem (16 categorías, algunas con < 15 viajes) |
+| `*_NUM` | Versión numérica de las ordinales (`INGR_HOG`, `NIVELEST`, `TAMAMU`, `URBA`, `NESTR_PPAL`, `ANT_ALOJA`, `ANT_TRANSP`) | Mantiene el orden. `No sabe`/`No aplicable` → NA |
+| `SATISF_NA` | 1 si `GRADO_SATISF` falta | La ausencia se relaciona con el gasto |
+
+En los recuentos, un bloque `No aplicable` cuenta como 0 (por ejemplo, ninguna
+actividad en un desplazamiento al trabajo). Un bloque sin ninguna respuesta
+queda como NA, porque no sabemos cuántas había.
+
+```{r variables-nuevas}
+contar_si <- function(d, vars) {
+  m <- as.matrix(as.data.frame(lapply(d[vars], as.character)))
+  n <- rowSums(m == "Sí")
+  sin_respuesta <- rowSums(m == "Sí" | m == "No") == 0
+  no_aplica <- rowSums(m == "No aplicable") == ncol(m)
+  n[sin_respuesta & !no_aplica] <- NA
+  n
+}
+ordinal <- function(x, niveles) match(as.character(x), niveles)
+dias <- c("En el mismo día", "de 2 a 7 días", "de 8 a 15 días", "de 16 a 30 días",
+          "de 31 a 90 días", "Más de 3 meses")
+
+nuevas_variables <- function(d) {
+  d$LOG_NPERNOC   <- log1p(d$NPERNOC)
+  d$N_ACTIVIDADES <- contar_si(d, grep("^ACTI_", names(d), value = TRUE))
+  d$N_COMPANIA    <- contar_si(d, setdiff(grep("^VIAJA_", names(d), value = TRUE), "VIAJA_SOLO"))
+  d$N_GASTO_SI    <- contar_si(d, grep("^GASTO_", names(d), value = TRUE))
+  d$ALOJA_MERCADO <- factor(ifelse(d$ALOJAPRIN %in% no_mercado, "No", "Sí"))
+
+  t <- as.character(d$TRANSPRIN)
+  d$TRANSP_GRUPO <- factor(ifelse(t == "Transporte aéreo", "Avión",
+    ifelse(t == coche_propio, "Coche propio",
+    ifelse(grepl("^Automóvil|^Taxis", t), "Coche alquiler/compartido",
+    ifelse(t %in% c("Autobús", "Tren"), t,
+    ifelse(t %in% c("Ferry", "Crucero", "Embarcación náutica propia, cedida o alquilada"),
+           "Marítimo", "Otros"))))))
+
+  m <- as.character(d$MOTIV)
+  d$MOTIV_GRUPO <- factor(ifelse(grepl("^Visitas a familiares", m), "Visita familiares/amigos",
+    ifelse(grepl("^Turismo|turismo de ocio", m), "Ocio",
+    ifelse(grepl("profesionales|Congresos|centro de trabajo|educación", m), "Trabajo/estudios",
+           "Otros personales"))))
+
+  d$INGR_HOG_NUM <- ordinal(d$INGR_HOG, c("Hasta 999 euros", "De 1000 a 1499 euros",
+    "De 1500 a 2499 euros", "De 2500 a 3499 euros", "De 3500 a 4999 euros", "5000 euros o más"))
+  d$NIVELEST_NUM <- ordinal(d$NIVELEST, c("Educación primaria o inferior",
+    "Educación secundaria, primera etapa", "Educación secundaria, segunda etapa", "Educación superior"))
+  d$TAMAMU_NUM <- ordinal(d$TAMAMU, c("Menos de 10.000 habitantes", "De 10.000 a 19.999 habitantes",
+    "De 20.000 a 49.999 habitantes", "De 50.000 a 99.999 habitantes", "100.000 o más habitantes"))
+  d$URBA_NUM <- ordinal(d$URBA, c("Zona escasamente poblada", "Zona media", "Zona muy poblada"))
+  d$ESTRELLAS_NUM  <- ordinal(d$NESTR_PPAL, c("1 estrella", paste(2:5, "estrellas")))
+  d$ANT_ALOJA_NUM  <- ordinal(d$ANT_ALOJA, dias)
+  d$ANT_TRANSP_NUM <- ordinal(d$ANT_TRANSP, dias)
+  d$SATISF_NA <- as.integer(is.na(d$GRADO_SATISF))
+  d
+}
+
+train_f <- nuevas_variables(train_l)
+test_f  <- nuevas_variables(test_l)
+nuevas  <- setdiff(names(train_f), names(train_l))
+
+# Comprobaciones: cada codificación ordinal debe cubrir todos sus niveles reales.
+stopifnot(sum(!is.na(train_f$INGR_HOG_NUM)) == sum(train$INGR_HOG != "No contesta"),
+          sum(!is.na(train_f$TAMAMU_NUM)) == nrow(train),
+          identical(setdiff(names(train_f), "GASTOFI_TOTAL"), names(test_f)))
+table(train_f$TRANSP_GRUPO); table(train_f$MOTIV_GRUPO)
+```
+
+## Relevancia de las variables nuevas
+
+```{r relevancia-nuevas, fig.height=4}
+num_nuevas <- nuevas[vapply(train_f[nuevas], is.numeric, TRUE)]
+knitr::kable(data.frame(
+  variable = num_nuevas,
+  viajes_con_valor = colSums(!is.na(train_f[num_nuevas])),
+  cor_log_gasto = round(cor(train_f[num_nuevas], ly, use = "pairwise.complete.obs")[, 1], 2),
+  cor_gasto_euros = round(cor(train_f[num_nuevas], y, use = "pairwise.complete.obs")[, 1], 2)),
+  row.names = FALSE)
+par(mar = c(8, 4, 3, 1))
+boxplot(log1p(GASTOFI_TOTAL) ~ TRANSP_GRUPO, train_f, col = "#EAB660", las = 2,
+        cex.axis = .7, main = "log gasto por grupo de transporte", xlab = "")
+```
+
+**Qué encontramos:**
+
+- `LOG_NPERNOC` y `N_GASTO_SI` son las variables nuevas más relacionadas con
+  el gasto, tanto en escala logarítmica como en euros.
+- `SATISF_NA` tiene una correlación negativa: los viajes sin satisfacción gastan menos.
+- El avión destaca claramente sobre el resto de grupos de transporte.
+- Las correlaciones de `ANT_*_NUM` y `ESTRELLAS_NUM` solo se calculan sobre los
+  viajes que tienen ese dato (columna `viajes_con_valor`).
+
+Comprobaremos si estas variables mejoran el modelo en la fase de validación.
+
+# Exportación
+
+```{r exportar}
+dir.create("data/processed", showWarnings = FALSE)
+write.csv(train_f, "data/processed/train_clean.csv", row.names = FALSE, fileEncoding = "UTF-8")
+write.csv(test_f,  "data/processed/test_clean.csv",  row.names = FALSE, fileEncoding = "UTF-8")
+# El RDS conserva los factores, que el CSV pierde.
+saveRDS(train_f, "data/processed/train_clean.rds")
+saveRDS(test_f,  "data/processed/test_clean.rds")
+
+con_na <- names(which(colSums(is.na(train_f)) > 0))
+knitr::kable(data.frame(conjunto = c("train", "test"),
+  filas = c(nrow(train_f), nrow(test_f)), columnas = c(ncol(train_f), ncol(test_f)),
+  variables_nuevas = length(nuevas)))
+```
+
+# Resumen
+
+- **Target:** muy asimétrico. El 5 % de viajes más caros concentra el
+  `r round(100 * peso_caros)` % de la variabilidad, así que pesará mucho en el RMSE.
+- **Ausencias:** casi todas son estructurales (la pregunta no se hizo) y se
+  codifican como `No aplicable`. El resto de NA categóricos pasan a `No informado`.
+- **Columnas eliminadas:** las constantes (`ANYO`, `MES`) y las redundantes
+  (`DESTESP`, `PAISNACIO`). No se elimina ninguna fila y el target no se modifica.
+- **Valores extremos:** se conservan porque son plausibles.
+- **Variables nuevas:** se crean `r length(nuevas)`, sin usar el target.
+- **NA restantes:** solo en las variables numéricas
+  `r paste0("\x60", con_na, "\x60", collapse = ", ")`. Son datos desconocidos o
+  que no aplican, y se tratarán en cada modelo.
+- **Próximos pasos:** validación cruzada (5-fold), codificación de las
+  variables según el modelo y comparación de modelos en escala logarítmica y en euros.

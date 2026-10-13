@@ -52,6 +52,11 @@ The missingness pattern is nearly identical between train and test. The "only ap
 
 **Most missing values are structural.** They mean "not applicable", for example star rating when the trip wasn't in a hotel. Encode them as their own category, such as `"NA"` or `"No aplica"`, rather than imputing a mode.
 
+## Repeated rows (possible leak, pending report to teaching staff)
+- Checked 13 Oct 2026: train has 260 groups of rows that are identical in all 92 predictors (683 rows). In 259 of them the target is identical to the cent.
+- **179 test rows (11.9%) are identical to a train row** in all predictors. This was confirmed with two methods (`merge` and a pasted key). Test also has 33 rows repeated within test.
+- Don't use this to predict test (rule 6). Use grouped K-fold with identical-predictor rows as groups, or CV will be optimistic.
+
 ## Data quirks
 - `RESERV_TRANSP` contains a typo straight from the source: `"travñes"` instead of `"través"`. It's harmless, but don't "fix" it in only one dataset.
 - Ordinal categories that should be mapped to numbers: `INGR_HOG`, `TAMAMU`, `URBA`, `NIVELEST`, `ANT_*` (lead-time ranges) and `NESTR_PPAL`.

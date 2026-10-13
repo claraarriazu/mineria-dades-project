@@ -24,16 +24,19 @@ docs/
 data/
   raw/               # train.csv, test.csv as downloaded from Kaggle (never modify)
   processed/         # derived datasets written by our code
+notebooks/
+  01_eda_limpieza.Rmd  # 1st delivery: EDA, cleaning, new variables (R) -> data/processed/*_clean.{csv,rds}
 submissions/         # generated submission CSVs
 ```
 `data/raw/`, `data/processed/` and `submissions/` are tracked in git with an empty `.gitkeep` only. Their **contents are git-ignored** because of the competition's no-redistribution rule. Everyone must use these exact paths, and code must load data from `data/raw/train.csv` and `data/raw/test.csv` using paths relative to the repo root.
 
-Planned, to be created as needed: `notebooks/` for EDA and experiments and `src/` for reusable pipeline code.
+Planned, to be created as needed: `src/` for reusable pipeline code.
 
 ## Setup
 - **Data:** each team member downloads `train.csv` and `test.csv` from the Kaggle competition's Data tab and puts them in `data/raw/`. Keep the file names unchanged.
 - If `data/raw/train.csv` is missing, tell the user to download it. Don't look for the data anywhere else.
 - Python 3.14 on Windows. Currently installed: `pandas`, `numpy`, `scikit-learn`, `matplotlib`.
+- R 4.2 (`C:/Program Files/R/R-4.2.1`) with `rmarkdown` and `knitr` for the `.Rmd` deliveries. Knit from RStudio; the notebooks resolve paths to the repo root themselves.
 - Add other libraries (e.g. `lightgbm`, `catboost`, `xgboost`, `seaborn`) to a `requirements.txt` when you introduce them.
 - Read the CSVs with the default UTF-8 encoding. On the Windows console set `PYTHONIOENCODING=utf-8` so accents print correctly.
 
@@ -54,7 +57,7 @@ Planned, to be created as needed: `notebooks/` for EDA and experiments and `src/
 - The target is heavily right-skewed (mean ≈ 509 €, max ≈ 6058 €).
 
 ## Conventions
-- Write the code and comments in English. Keep the original Spanish column names and category values unchanged.
+- Write the code and comments in English. Exception: the `.Rmd` course deliveries are written entirely in Spanish, including code comments. Keep the original Spanish column names and category values unchanged.
 - Never modify the files in `data/raw/`. Write derived data to `data/processed/`.
 - Name submission files descriptively, e.g. `submissions/YYYYMMDD_<model>_cv<rmse>.csv`, and log each one with its CV score.
 - Prefer clear, explainable code over clever code. The students must be able to explain and justify every step (rule 9).
