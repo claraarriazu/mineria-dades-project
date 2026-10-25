@@ -32,7 +32,8 @@ Cada apartado sigue el mismo esquema: **qué miramos**, **qué encontramos** y
 y ninguna usa el target ni estadísticas calculadas sobre test. Los resultados
 se guardan en `data/processed/` y los ficheros de `data/raw/` no se modifican.
 
-Solo se usa R base y `knitr`: `install.packages(c("rmarkdown", "knitr"))`.
+Se usa R base, `knitr` y `randomForest`:
+`install.packages(c("rmarkdown", "knitr", "randomForest"))`.
 
 ```{r carga}
 leer <- function(path) read.csv(path, fileEncoding = "UTF-8", stringsAsFactors = FALSE,
@@ -351,8 +352,104 @@ knitr::kable(data.frame(
 allá de 3 veces el rango intercuartílico), pero son plausibles: viajes largos
 o al extranjero. Ninguna de las comprobaciones de coherencia detecta errores.
 
-**Decisión:** no eliminamos ni recortamos valores extremos. Los viajes caros
-son reales y son precisamente los que más pesan en el RMSE.
+### Detección multivariante: cuatro métodos
+
+El criterio de 3 × IQR mira cada variable por separado. Para ver si hay viajes
+atípicos en la **combinación** de variables, aplicamos tres métodos más sobre
+las mismas cuatro variables numéricas (`GASTOFI_TOTAL`, `NPERNOC`, `EDAD`,
+`MIEMV`), estandarizadas:
+
+| Método | Idea | Umbral |
+|---|---|---|
+| 3 × IQR | Valor extremo en alguna de las variables | Fuera de Q1 − 3·IQR o Q3 + 3·IQR |
+| Mahalanobis | Distancia al centro teniendo en cuenta las correlaciones | D² > χ²₄ al 99,9 % |
+| LOF (k = 20) | Densidad local comparada con la de sus 20 vecinos | 5 % de puntuaciones más altas |
+| Random Forest | Proximidad media al resto de viajes en un bosque no supervisado (medida de Breiman) | 5 % de puntuaciones más altas |
+
+LOF y Random Forest no tienen un umbral universal; marcamos el 5 % de
+puntuaciones más altas, una proporción parecida a la que marca el IQR. Solo
+consideramos atípico un viaje si lo marcan **los cuatro métodos**: así solo se
+eliminan los casos en los que todos los criterios coinciden.
+
+```{r outliers-multi, fig.height=5}
+set.seed(123)
+vars_out <- c("GASTOFI_TOTAL", "NPERNOC", "EDAD", "MIEMV")
+Z <- scale(train[vars_out])
+
+# 1. IQR: extremo en al menos una variable.
+extremo_iqr <- function(x) { q <- quantile(x, c(.25, .75))
+  x > q[2] + 3 * diff(q) | x < q[1] - 3 * diff(q) }
+out_iqr <- Reduce(`|`, lapply(train[vars_out], extremo_iqr))
+
+# 2. Mahalanobis: la distancia al cuadrado sigue una chi-cuadrado con 4 g.l.
+d2 <- mahalanobis(Z, colMeans(Z), cov(Z))
+out_maha <- d2 > qchisq(0.999, df = ncol(Z))
+
+# 3. LOF (Local Outlier Factor), implementado con R base.
+#    LOF ≈ 1: densidad parecida a la de sus vecinos; LOF > 1: más aislado.
+lof <- function(Z, k = 20) {
+  D <- as.matrix(dist(Z)); diag(D) <- Inf
+  vecinos <- t(apply(D, 1, function(fila) order(fila)[1:k]))
+  dist_k <- D[cbind(seq_len(nrow(D)), vecinos[, k])]       # distancia al k-ésimo vecino
+  alcance <- matrix(pmax(D[cbind(rep(seq_len(nrow(D)), k), as.vector(vecinos))],
+                         dist_k[as.vector(vecinos)]), ncol = k)
+  densidad <- 1 / rowMeans(alcance)                        # densidad local de alcance
+  rowMeans(matrix(densidad[vecinos], ncol = k)) / densidad
+}
+punt_lof <- lof(Z)
+out_lof <- punt_lof > quantile(punt_lof, 0.95)
+
+# 4. Random Forest no supervisado: un viaje es atípico si casi nunca cae en
+#    la misma hoja que los demás. Puntuación de Breiman estandarizada con mediana y MAD.
+rf <- randomForest::randomForest(Z, proximity = TRUE, ntree = 300)
+prox <- rf$proximity; diag(prox) <- 0
+bruta <- nrow(prox) / rowSums(prox^2)
+punt_rf <- (bruta - median(bruta)) / mad(bruta)
+out_rf <- punt_rf > quantile(punt_rf, 0.95)
+rm(prox)
+
+marcas <- cbind(IQR = out_iqr, Mahalanobis = out_maha, LOF = out_lof, RandomForest = out_rf)
+n_metodos <- rowSums(marcas)
+consenso <- n_metodos == 4
+
+knitr::kable(data.frame(metodo = colnames(marcas), viajes_marcados = colSums(marcas)),
+             row.names = FALSE)
+knitr::kable(t(as.matrix(table(factor(n_metodos, levels = 0:4)))),
+             caption = "Número de métodos que marcan cada viaje")
+knitr::kable(train[consenso, c("ID", vars_out, "PAISDEST", "TIPOVIAJ")], row.names = FALSE,
+             caption = "Viajes marcados por los cuatro métodos")
+
+colores <- c("#D9D9D9", "#9ECAE1", "#4292C6", "#EAB660", "#C0392B")
+plot(train$NPERNOC, train$GASTOFI_TOTAL, log = "xy", pch = 16, cex = .5 + .3 * n_metodos,
+     col = colores[n_metodos + 1], xlab = "NPERNOC", ylab = "GASTOFI_TOTAL",
+     main = "Viajes según el número de métodos que los marcan como atípicos")
+legend("topleft", legend = 0:4, title = "Nº métodos", pch = 16, col = colores, bty = "n")
+```
+
+**Qué encontramos:**
+
+- Cada método marca entre `r min(colSums(marcas))` y `r max(colSums(marcas))`
+  viajes, pero coinciden poco. IQR y Mahalanobis marcan sobre todo los valores
+  más extremos (gastos o duraciones muy altas), mientras que LOF y Random
+  Forest marcan viajes **aislados** de su entorno, que no tienen por qué ser extremos.
+- Solo `r sum(consenso)` viajes son atípicos según los cuatro métodos. Son
+  vacaciones en España de más de 40 noches, con un gasto bajo para una
+  estancia tan larga.
+
+**Decisión:**
+
+- Eliminamos de train los `r sum(consenso)` viajes marcados por los cuatro
+  métodos. Al exigir la unanimidad, solo quitamos casos claramente anómalos.
+- El resto de valores extremos se conservan: los viajes caros son reales y son
+  precisamente los que más pesan en el RMSE.
+- En test no se elimina ninguna fila, porque hay que predecir todos los viajes.
+
+```{r eliminar-outliers}
+train <- train[!consenso, ]
+y  <- train$GASTOFI_TOTAL
+ly <- log1p(y)
+nrow(train)
+```
 
 # Limpieza
 
@@ -546,8 +643,10 @@ knitr::kable(data.frame(conjunto = c("train", "test"),
 - **Ausencias:** casi todas son estructurales (la pregunta no se hizo) y se
   codifican como `No aplicable`. El resto de NA categóricos pasan a `No informado`.
 - **Columnas eliminadas:** las constantes (`ANYO`, `MES`) y las redundantes
-  (`DESTESP`, `PAISNACIO`). No se elimina ninguna fila y el target no se modifica.
-- **Valores extremos:** se conservan porque son plausibles.
+  (`DESTESP`, `PAISNACIO`). El target no se modifica.
+- **Valores atípicos:** con cuatro métodos (3 × IQR, Mahalanobis, LOF y
+  Random Forest) solo `r sum(consenso)` viajes son atípicos para todos, y se
+  eliminan de train. El resto de valores extremos se conservan porque son plausibles.
 - **Variables nuevas:** se crean `r length(nuevas)`, sin usar el target.
 - **NA restantes:** solo en las variables numéricas
   `r paste0("\x60", con_na, "\x60", collapse = ", ")`. Son datos desconocidos o
