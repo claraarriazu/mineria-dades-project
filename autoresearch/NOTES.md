@@ -38,3 +38,15 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 - **Gaussian kernel weights on the k = 12 neighbours** (191.6 → 189.3): w = exp(-(d² − d₁²) / (4T)), with T the temperature used in metric learning. Now prediction and training use the same kind of soft-neighbour average. The earlier tricube attempt (run 3) failed because the metric was bad then; with a learned metric, closer really means more similar. Width 1×T is too peaked (200.6), 4–8× is flat (189.3–189.7). Duplicates: the weight is relative to the *nearest* neighbour, so the nearest always gets weight 1 whether it is at distance 0 or not. There is no special case for d = 0 and no 1/d blow-up.
 - **k re-checked several times**: flat between 6 and 12 after each change (differences < 1.5 €, noise). Kept 12.
 - **Public LB**: the dev → public gap fell from 14 € (192.3 → 206.5) to 6 € (189.3 → 195.4), so the kernel generalizes and isn't a CV artefact.
+
+## Runs 21–27: things that did not help (all ≈ 189–193, discarded)
+- **Ensemble over target offsets** (6/10/15, one metric each, instead of 3 seeds at offset 10): 189.3, equal.
+- **5 bagged metrics** instead of 3: 188.9 (−0.4), not worth the runtime.
+- **Interaction categoricals in VDM** (accommodation × transport, country × trip type; or country × accommodation, trip type × accommodation): 190.2 / 190.7, worse. KNN is local, so it already captures interactions: neighbours share all the attributes at once. Explicit combinations just add sparse, noisy levels.
+- **Leave-one-out VDM for training rows** (remove the row's own target from its level's profile): 192.7, worse. This is a known problem of LOO target encoding: removing yourself shifts your profile *away* from your own band, creating an artificial anti-correlation.
+- **Hard feature selection** (zero the learned weights below 0.3× or 0.6× the median): 189.3 / 189.5, no effect. The learned weights already make useless columns contribute ~nothing.
+
+## Error diagnostics (out-of-fold, dev part, 1 repeat, RMSE 187.1)
+- By **true** spend decile: the top 10 % of trips (mean 1780 €) are under-predicted by 169 € on average with RMSE 486. They dominate the squared error, and the 20 worst trips alone are 32 % of it.
+- By **predicted** decile, predictions are well calibrated: E[actual | pred] ≈ pred in every decile (e.g. 1669 vs 1704 in the top). Stretching predictions away from the mean (×1.05) makes RMSE worse (188.6).
+- Interpretation: the under-prediction of expensive trips is regression to the mean, not a bias we can fix by rescaling. Expensive trips look like ordinary trips in the survey features. To improve further we need *better neighbours* (a more expressive metric), not a correction of the output.
