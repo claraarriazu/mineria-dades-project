@@ -31,6 +31,7 @@ LAPLACE = 1.0                             # Laplace correction for rare levels (
 VDM_SCALE = 3.0                           # makes a VDM block comparable to a 0/1 dummy block
 NIGHT_OFFSET = 10.0                       # target = spend / (NPERNOC + offset)
 N_METRICS = 3                             # metrics learned per fit, predictions averaged
+KERNEL_T = 4.0                            # kernel width x training temperature (inf = uniform)
 LEARN_WEIGHTS = True
 N_STEPS = 800
 LR = 0.04
@@ -110,7 +111,7 @@ def learn_weights(A, y, nights, groups, columns, seed=0):
     initial = torch.ones(len(columns), device=DEVICE)
     initial[columns.index("NPERNOC")] = W_NPERNOC ** 2
     if not LEARN_WEIGHTS:
-        return initial
+        return initial, None
     generator = torch.Generator(device=DEVICE).manual_seed(prepare.SEED + seed)
     _, copies = torch.unique(A, dim=0, return_inverse=True)
     sample = torch.randperm(len(A), generator=generator, device=DEVICE)[:256]
@@ -132,7 +133,7 @@ def learn_weights(A, y, nights, groups, columns, seed=0):
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
-    return log_weights.detach().exp()
+    return log_weights.detach().exp(), temperature
 
 
 def fit_predict(X_train, y_train, X_val):
@@ -146,12 +147,14 @@ def fit_predict(X_train, y_train, X_val):
     # and average the KNN predictions, which smooths out a noisy learned metric.
     preds = []
     for seed in range(N_METRICS):
-        weights = learn_weights(A, y, nights, groups, columns, seed)
+        weights, temperature = learn_weights(A, y, nights, groups, columns, seed)
         LEARNED_WEIGHTS.append(pd.Series(weights.cpu().numpy(), index=columns))
         sw = weights[groups].sqrt()
         d = torch.cdist(B * sw, A * sw)                    # val x train distances
-        idx = d.topk(K, dim=1, largest=False).indices      # k nearest train rows
-        preds.append(y[idx].mean(1))
+        dist, idx = d.topk(K, dim=1, largest=False)        # k nearest train rows
+        # Same Gaussian kernel as in metric learning, restricted to the k nearest.
+        w = (-(dist.square() - dist[:, :1].square()) / (KERNEL_T * temperature)).exp()
+        preds.append((w * y[idx]).sum(1) / w.sum(1))
     return torch.stack(preds).mean(0).cpu().numpy() * n_va
 
 
