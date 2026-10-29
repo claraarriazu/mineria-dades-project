@@ -32,6 +32,7 @@ VDM_SCALE = 2.0                           # makes a VDM block comparable to a 0/
 NIGHT_OFFSET = 10.0                       # target = spend / (NPERNOC + offset)
 N_METRICS = 3                             # metrics learned per fit, predictions averaged
 KERNEL_T = 4.0                            # kernel width x training temperature (inf = uniform)
+SUBSPACE = 0.7                            # share of columns each bagged metric sees
 LEARN_WEIGHTS = True
 N_STEPS = 800
 LR = 0.04
@@ -147,7 +148,12 @@ def fit_predict(X_train, y_train, X_val):
     # and average the KNN predictions, which smooths out a noisy learned metric.
     preds = []
     for seed in range(N_METRICS):
-        weights, temperature = learn_weights(A, y, nights, groups, columns, seed)
+        # Random subspace: this member only sees a random SUBSPACE share of the columns.
+        g = torch.Generator(device=DEVICE).manual_seed(prepare.SEED + 100 + seed)
+        mask = (torch.rand(len(columns), generator=g, device=DEVICE) < SUBSPACE).float()
+        mask[columns.index("NPERNOC")] = 1.0
+        weights, temperature = learn_weights(A * mask[groups], y, nights, groups, columns, seed)
+        weights = weights * mask
         LEARNED_WEIGHTS.append(pd.Series(weights.cpu().numpy(), index=columns))
         sw = weights[groups].sqrt()
         d = torch.cdist(B * sw, A * sw)                    # val x train distances
