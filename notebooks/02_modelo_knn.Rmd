@@ -81,14 +81,6 @@ comparación sea justa, el RMSE **siempre se calcula en euros**: si el modelo
 predice en logaritmo, se deshace la transformación con `expm1` antes de medir
 el error.
 
-```{r metrica}
-rmse_euros <- function(en_log) function(data, lev = NULL, model = NULL) {
-  obs <- data$obs; pred <- data$pred
-  if (en_log) { obs <- expm1(obs); pred <- expm1(pred) }
-  c(RMSE = sqrt(mean((obs - pred)^2)), MAE = mean(abs(obs - pred)))
-}
-```
-
 ## Línea base
 
 Un modelo que siempre predice la media del gasto de entrenamiento sirve de
@@ -147,6 +139,13 @@ los vecinos. Por eso comparamos tres conjuntos de variables:
 Para cada conjunto probamos el target en euros y en logaritmo, y elegimos *k*
 por validación cruzada.
 
+**Cómo calculamos la validación.** `caret::train` recalcula todas las
+distancias para cada valor de *k*, y con cientos de columnas eso tarda mucho.
+La función `cv_knn()` hace exactamente lo mismo que `caret` (preprocesado
+dentro de cada partición y media de los *k* vecinos más cercanos en
+distancia euclídea), pero calcula las distancias **una sola vez por
+partición** y de ahí saca la predicción para todos los *k* a la vez.
+
 ```{r conjuntos}
 num_base <- c("LOG_NPERNOC", "N_GASTO_SI", "EDAD", "MIEMV", "N_COMPANIA",
               "N_ACTIVIDADES", "INGR_HOG_NUM")
@@ -156,28 +155,44 @@ muchos_na <- c("GRADO_SATISF", "ANT_ALOJA_NUM", "ANT_TRANSP_NUM", "ESTRELLAS_NUM
 conjuntos <- list(numericas = num_base,
                   seleccion = c(num_base, cat_clave),
                   todas     = setdiff(predictoras, muchos_na))
-rejilla_k <- data.frame(k = c(1:10, 12, 15, 20, 25, 30, 40))
+rejilla_k <- c(1:10, 12, 15, 20, 25, 30, 40)
 
-ajustar_knn <- function(X, en_log) {
-  set.seed(123)
-  train(X, if (en_log) log1p(y) else y, method = "knn", preProcess = preproceso,
-        trControl = trainControl(index = folds, summaryFunction = rmse_euros(en_log)),
-        metric = "RMSE", maximize = FALSE, tuneGrid = rejilla_k)
+# Predicciones de validación (fuera de partición) para todos los k a la vez.
+# Devuelve una matriz: una fila por viaje y una columna por valor de k.
+cv_knn <- function(X, en_log, ks = rejilla_k) {
+  oof <- matrix(NA_real_, nrow(X), length(ks), dimnames = list(NULL, ks))
+  for (idx in folds) {
+    val <- setdiff(seq_len(nrow(X)), idx)
+    pp  <- preProcess(X[idx, ], method = preproceso)          # solo con entrenamiento
+    A <- as.matrix(predict(pp, X[idx, ])); B <- as.matrix(predict(pp, X[val, ]))
+    d2 <- outer(rowSums(B^2), rowSums(A^2), "+") - 2 * B %*% t(A)   # distancia² euclídea
+    y_ent <- if (en_log) log1p(y[idx]) else y[idx]
+    vecinos <- t(apply(d2, 1, function(fila) order(fila)[1:max(ks)]))
+    # media de los 1, 2, ..., max(k) vecinos más cercanos
+    medias <- t(apply(matrix(y_ent[vecinos], nrow(vecinos)), 1, cumsum)) /
+      rep(seq_len(max(ks)), each = nrow(vecinos))
+    oof[val, ] <- if (en_log) expm1(medias[, ks]) else medias[, ks]
+  }
+  oof
 }
+
+# RMSE en euros de cada partición, para cada k.
+rmse_por_k <- function(oof) sapply(seq_len(ncol(oof)), function(j)
+  sapply(folds, function(idx) { val <- setdiff(seq_len(nrow(oof)), idx)
+    sqrt(mean((y[val] - oof[val, j])^2)) }))
 ```
 
 ```{r comparacion}
-modelos <- list(); comparacion <- NULL
+curvas <- list(); comparacion <- NULL
 for (n in names(conjuntos)) {
   X <- a_matriz(conjuntos[[n]])$train
   for (en_log in c(FALSE, TRUE)) {
-    m <- ajustar_knn(X, en_log)
-    modelos[[paste(n, en_log)]] <- m
-    mejor <- m$results[which.min(m$results$RMSE), ]
+    r <- rmse_por_k(cv_knn(X, en_log))                 # particiones x k
+    curvas[[paste(n, en_log)]] <- colMeans(r)
+    j <- which.min(colMeans(r))
     comparacion <- rbind(comparacion, data.frame(
       variables = n, columnas = ncol(X), target = if (en_log) "log1p(euros)" else "euros",
-      k = mejor$k, RMSE = round(mejor$RMSE, 1), RMSE_sd = round(mejor$RMSESD, 1),
-      MAE = round(mejor$MAE, 1)))
+      k = rejilla_k[j], RMSE = round(mean(r[, j]), 1), RMSE_sd = round(sd(r[, j]), 1)))
   }
 }
 knitr::kable(comparacion, row.names = FALSE,
@@ -186,12 +201,13 @@ knitr::kable(comparacion, row.names = FALSE,
 
 ```{r curvas-k, fig.height=4.5}
 colores <- c(numericas = "#9ECAE1", seleccion = "#257C89", todas = "#EAB660")
-plot(NULL, xlim = range(rejilla_k$k), ylim = range(sapply(modelos, function(m) m$results$RMSE)),
+plot(NULL, xlim = range(rejilla_k), ylim = range(unlist(curvas), mean(rmse_base)),
      xlab = "k (número de vecinos)", ylab = "RMSE en euros (CV)",
      main = "Error de validación según k")
-for (nm in names(modelos)) {
-  r <- modelos[[nm]]$results; partes <- strsplit(nm, " ")[[1]]
-  lines(r$k, r$RMSE, col = colores[partes[1]], lwd = 2, lty = if (partes[2] == "TRUE") 2 else 1)
+for (nm in names(curvas)) {
+  partes <- strsplit(nm, " ")[[1]]
+  lines(rejilla_k, curvas[[nm]], col = colores[partes[1]], lwd = 2,
+        lty = if (partes[2] == "TRUE") 2 else 1)
 }
 abline(h = mean(rmse_base), col = "grey50", lty = 3)
 legend("topright", bty = "n", cex = .8, lwd = 2,
@@ -218,7 +234,12 @@ legend("topright", bty = "n", cex = .8, lwd = 2,
 mejor_fila <- comparacion[which.min(comparacion$RMSE), ]
 knitr::kable(mejor_fila, row.names = FALSE, caption = "Configuración elegida")
 mejor_log <- mejor_fila$target != "euros"
-modelo_final <- modelos[[paste(mejor_fila$variables, mejor_log)]]
+X_final <- a_matriz(conjuntos[[mejor_fila$variables]])
+
+# Modelo final: preprocesado y vecinos con todo el train.
+pp_final <- preProcess(X_final$train, method = preproceso)
+modelo_final <- knnreg(predict(pp_final, X_final$train),
+                       if (mejor_log) log1p(y) else y, k = mejor_fila$k)
 ```
 
 El modelo elegido es KNN con el conjunto **`r mejor_fila$variables`**, el
@@ -226,24 +247,17 @@ target en **`r mejor_fila$target`** y **k = `r mejor_fila$k`**. Su RMSE de
 validación es de **`r mejor_fila$RMSE` €** (± `r mejor_fila$RMSE_sd` entre
 particiones), frente a `r round(mean(rmse_base))` € de la línea base.
 
-`caret` reentrena automáticamente el modelo elegido con **todo** el train
-(preprocesado incluido) al acabar la validación, y es el que usamos para
-predecir test.
+Una vez elegida la configuración, el modelo final se construye con **todo**
+el train: el preprocesado (mediana, media y desviación) se calcula con los
+`r nrow(train)` viajes, y cada viaje de test se predice con sus
+`r mejor_fila$k` vecinos más cercanos entre ellos. Para esto usamos
+`caret::knnreg`, como en los ejemplos de clase.
 
 ## Errores por tramo de gasto
 
 ```{r errores, fig.height=4}
 # Predicciones de validación (fuera de partición) del modelo elegido.
-X_final <- a_matriz(conjuntos[[mejor_fila$variables]])
-oof <- numeric(nrow(train))
-for (idx in folds) {
-  val <- setdiff(seq_len(nrow(train)), idx)
-  pp <- preProcess(X_final$train[idx, ], method = preproceso)
-  m  <- knnreg(predict(pp, X_final$train[idx, ]), if (mejor_log) log1p(y[idx]) else y[idx],
-               k = mejor_fila$k)
-  p  <- predict(m, predict(pp, X_final$train[val, ]))
-  oof[val] <- if (mejor_log) expm1(p) else p
-}
+oof <- cv_knn(X_final$train, mejor_log, ks = mejor_fila$k)[, 1]
 tramo <- cut(y, quantile(y, c(0, .5, .9, .95, 1)), include.lowest = TRUE,
              labels = c("50 % más baratos", "50-90 %", "90-95 %", "5 % más caros"))
 knitr::kable(data.frame(
@@ -265,7 +279,7 @@ donde se concentra el error, y donde más pesa en el RMSE.
 # Predicción de test y fichero de envío
 
 ```{r envio}
-p_test <- predict(modelo_final, newdata = X_final$test)
+p_test <- predict(modelo_final, predict(pp_final, X_final$test))
 if (mejor_log) p_test <- expm1(p_test)
 
 envio <- data.frame(ID = test$ID, GASTOFI_TOTAL = round(p_test, 2))
