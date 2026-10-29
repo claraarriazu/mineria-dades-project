@@ -30,6 +30,7 @@ VDM_BINS = 20                             # spend-per-night quantile bands used 
 LAPLACE = 1.0                             # Laplace correction for rare levels (Clase 8)
 VDM_SCALE = 3.0                           # makes a VDM block comparable to a 0/1 dummy block
 NIGHT_OFFSET = 10.0                       # target = spend / (NPERNOC + offset)
+N_METRICS = 3                             # metrics learned per fit, predictions averaged
 LEARN_WEIGHTS = True
 N_STEPS = 800
 LR = 0.04
@@ -90,7 +91,7 @@ def build_features(X_train, X_val, rate):
     return to_t(A), to_t(B), torch.tensor(groups[keep], device=DEVICE), columns
 
 
-def learn_weights(A, y, nights, groups, columns):
+def learn_weights(A, y, nights, groups, columns, seed=0):
     """Learn positive column weights with soft leave-one-out MSE in euros.
 
     Each Adam step samples query rows but compares them with all training trips.
@@ -101,7 +102,7 @@ def learn_weights(A, y, nights, groups, columns):
     initial[columns.index("NPERNOC")] = W_NPERNOC ** 2
     if not LEARN_WEIGHTS:
         return initial
-    generator = torch.Generator(device=DEVICE).manual_seed(prepare.SEED)
+    generator = torch.Generator(device=DEVICE).manual_seed(prepare.SEED + seed)
     _, copies = torch.unique(A, dim=0, return_inverse=True)
     sample = torch.randperm(len(A), generator=generator, device=DEVICE)[:256]
     initial_A = A * initial[groups].sqrt()
@@ -132,12 +133,17 @@ def fit_predict(X_train, y_train, X_val):
     n_va = X_val["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
     y = torch.tensor(y_train / n_tr, dtype=torch.float32, device=DEVICE)
     nights = torch.tensor(n_tr, dtype=torch.float32, device=DEVICE)
-    weights = learn_weights(A, y, nights, groups, columns)
-    LEARNED_WEIGHTS.append(pd.Series(weights.cpu().numpy(), index=columns))
-    A, B = A * weights[groups].sqrt(), B * weights[groups].sqrt()
-    d = torch.cdist(B, A)                                  # val x train distances
-    idx = d.topk(K, dim=1, largest=False).indices          # k nearest train rows
-    return y[idx].mean(1).cpu().numpy() * n_va
+    # Bagging: learn the metric N_METRICS times (different random mini-batches)
+    # and average the KNN predictions, which smooths out a noisy learned metric.
+    preds = []
+    for seed in range(N_METRICS):
+        weights = learn_weights(A, y, nights, groups, columns, seed)
+        LEARNED_WEIGHTS.append(pd.Series(weights.cpu().numpy(), index=columns))
+        sw = weights[groups].sqrt()
+        d = torch.cdist(B * sw, A * sw)                    # val x train distances
+        idx = d.topk(K, dim=1, largest=False).indices      # k nearest train rows
+        preds.append(y[idx].mean(1))
+    return torch.stack(preds).mean(0).cpu().numpy() * n_va
 
 
 if __name__ == "__main__":
