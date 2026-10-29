@@ -56,10 +56,19 @@ def vdm_profiles(cat_tr, cat_va, rate):
     return np.hstack(blocks_tr) * VDM_SCALE, np.hstack(blocks_va) * VDM_SCALE, sizes
 
 
+def add_features(X):
+    """Counts of Sí flags: how many spending categories / activities the trip had."""
+    X = X.copy()
+    for prefix in ["GASTO_", "ACTI_"]:
+        cols = [c for c in X.columns if c.startswith(prefix)]
+        X["N_" + prefix.rstrip("_")] = (X[cols] == "Sí").sum(1)
+    return X
+
+
 def build_features(X_train, X_val, rate):
     """Fit preprocessing on X_train only, apply to both. Returns float32 tensors."""
-    X_train = X_train.drop(columns=DROP, errors="ignore")
-    X_val = X_val.drop(columns=DROP, errors="ignore")
+    X_train = add_features(X_train.drop(columns=DROP, errors="ignore"))
+    X_val = add_features(X_val.drop(columns=DROP, errors="ignore"))
     cat = [c for c in X_train.columns
            if not pd.api.types.is_numeric_dtype(X_train[c]) or c in FORCE_CATEGORICAL]
     num = [c for c in X_train.columns if c not in cat]
