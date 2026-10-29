@@ -31,7 +31,7 @@ LAPLACE = 1.0                             # Laplace correction for rare levels (
 VDM_SCALE = 3.0                           # makes a VDM block comparable to a 0/1 dummy block
 NIGHT_OFFSET = 10.0                       # target = spend / (NPERNOC + offset)
 LEARN_WEIGHTS = True
-N_STEPS = 400
+N_STEPS = 800
 LR = 0.04
 BATCH_SIZE = 128                         # query rows; every train row is a candidate
 TEMPERATURE_SCALE = 0.08                 # fraction of typical initial squared distance
