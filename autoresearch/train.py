@@ -29,6 +29,7 @@ W_NPERNOC = 1.75                          # initial feature multiplier for trip 
 VDM_BINS = 20                             # spend-per-night quantile bands used as "classes"
 LAPLACE = 1.0                             # Laplace correction for rare levels (Clase 8)
 VDM_SCALE = 3.0                           # makes a VDM block comparable to a 0/1 dummy block
+NIGHT_OFFSET = 10.0                       # target = spend / (NPERNOC + offset)
 LEARN_WEIGHTS = True
 N_STEPS = 400
 LR = 0.04
@@ -126,9 +127,9 @@ def learn_weights(A, y, nights, groups, columns):
 
 def fit_predict(X_train, y_train, X_val):
     # Target = spend per night (+1 so day trips are defined); multiply back after.
-    n_tr = X_train["NPERNOC"].to_numpy(float) + 1
+    n_tr = X_train["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
     A, B, groups, columns = build_features(X_train, X_val, y_train / n_tr)
-    n_va = X_val["NPERNOC"].to_numpy(float) + 1
+    n_va = X_val["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
     y = torch.tensor(y_train / n_tr, dtype=torch.float32, device=DEVICE)
     nights = torch.tensor(n_tr, dtype=torch.float32, device=DEVICE)
     weights = learn_weights(A, y, nights, groups, columns)
