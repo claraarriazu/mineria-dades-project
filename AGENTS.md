@@ -26,6 +26,9 @@ data/
   processed/         # derived datasets written by our code
 notebooks/
   01_eda_limpieza.Rmd  # 1st delivery: EDA, cleaning, new variables (R) -> data/processed/*_clean.{csv,rds}
+  02_modelo_knn.Rmd    # KNN model delivery (R)
+autoresearch/        # GPU experiment loop for KNN (Python); start with autoresearch/program.md
+pyproject.toml       # Python dependencies, managed with uv (uv.lock pins versions)
 submissions/         # generated submission CSVs
 ```
 `data/raw/`, `data/processed/` and `submissions/` are tracked in git with an empty `.gitkeep` only. Their **contents are git-ignored** because of the competition's no-redistribution rule. Everyone must use these exact paths, and code must load data from `data/raw/train.csv` and `data/raw/test.csv` using paths relative to the repo root.
@@ -35,9 +38,10 @@ Planned, to be created as needed: `src/` for reusable pipeline code.
 ## Setup
 - **Data:** each team member downloads `train.csv` and `test.csv` from the Kaggle competition's Data tab and puts them in `data/raw/`. Keep the file names unchanged.
 - If `data/raw/train.csv` is missing, tell the user to download it. Don't look for the data anywhere else.
+- Python is managed with **uv**, never pip. `uv sync` creates `.venv` from `pyproject.toml` / `uv.lock`, `uv run <script>` runs code in it, and `uv add <pkg>` adds a dependency. PyTorch comes from the CUDA 12.8 index, so it uses the GPU (an RTX 3060 on the WSL machine).
 - Python 3.14 on Windows. Currently installed: `pandas`, `numpy`, `scikit-learn`, `matplotlib`.
 - R 4.2 (`C:/Program Files/R/R-4.2.1`) with `rmarkdown` and `knitr` for the `.Rmd` deliveries. Knit from RStudio; the notebooks resolve paths to the repo root themselves.
-- Add other libraries (e.g. `lightgbm`, `catboost`, `xgboost`, `seaborn`) to a `requirements.txt` when you introduce them.
+- Add other libraries (e.g. `lightgbm`, `catboost`, `xgboost`, `seaborn`) with `uv add` when you introduce them.
 - Read the CSVs with the default UTF-8 encoding. On the Windows console set `PYTHONIOENCODING=utf-8` so accents print correctly.
 
 ## Running / workflows

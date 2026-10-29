@@ -14,3 +14,7 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .venv/
+
+# autoresearch loop
+autoresearch/results.tsv
+autoresearch/run.log

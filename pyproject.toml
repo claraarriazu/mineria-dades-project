@@ -1,0 +1,23 @@
+[project]
+name = "mineria-dades-project"
+version = "0.1.0"
+description = "ETR Travel Spending Prediction Challenge (Mineria de dades)"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "pandas",
+    "scikit-learn",
+    "torch",
+]
+
+[tool.uv]
+package = false
+
+# CUDA 12.8 build of PyTorch (GPU). Without this uv would install the CPU-only wheel on Windows.
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
