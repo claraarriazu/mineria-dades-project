@@ -21,7 +21,7 @@ import prepare
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # ---- config ----
-K = 50
+K = 12
 DROP = ["ANYO", "MES"]                    # constant in train and test
 FORCE_CATEGORICAL = ["CCAA_RESIDENCIA"]   # integer codes, not quantities
 
