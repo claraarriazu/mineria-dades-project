@@ -34,7 +34,7 @@ LEARN_WEIGHTS = True
 N_STEPS = 400
 LR = 0.04
 BATCH_SIZE = 128                         # query rows; every train row is a candidate
-TEMPERATURE_SCALE = 0.04                 # fraction of typical initial squared distance
+TEMPERATURE_SCALE = 0.08                 # fraction of typical initial squared distance
 LEARNED_WEIGHTS = []
 
 
