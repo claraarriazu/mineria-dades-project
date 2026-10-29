@@ -28,7 +28,7 @@ FORCE_CATEGORICAL = ["CCAA_RESIDENCIA"]   # integer codes, not quantities
 W_NPERNOC = 1.75                          # initial feature multiplier for trip length
 VDM_BINS = 20                             # spend-per-night quantile bands used as "classes"
 LAPLACE = 1.0                             # Laplace correction for rare levels (Clase 8)
-VDM_SCALE = 3.0                           # makes a VDM block comparable to a 0/1 dummy block
+VDM_SCALE = 2.0                           # makes a VDM block comparable to a 0/1 dummy block
 NIGHT_OFFSET = 10.0                       # target = spend / (NPERNOC + offset)
 N_METRICS = 3                             # metrics learned per fit, predictions averaged
 KERNEL_T = 4.0                            # kernel width x training temperature (inf = uniform)
