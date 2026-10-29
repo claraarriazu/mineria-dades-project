@@ -26,6 +26,9 @@ K = 12
 DROP = ["ANYO", "MES"]                    # constant in train and test
 FORCE_CATEGORICAL = ["CCAA_RESIDENCIA"]   # integer codes, not quantities
 W_NPERNOC = 1.75                          # initial feature multiplier for trip length
+VDM_BINS = 20                             # spend-per-night quantile bands used as "classes"
+LAPLACE = 1.0                             # Laplace correction for rare levels (Clase 8)
+VDM_SCALE = 3.0                           # makes a VDM block comparable to a 0/1 dummy block
 LEARN_WEIGHTS = True
 N_STEPS = 400
 LR = 0.04
@@ -34,7 +37,24 @@ TEMPERATURE_SCALE = 0.04                 # fraction of typical initial squared d
 LEARNED_WEIGHTS = []
 
 
-def build_features(X_train, X_val):
+def vdm_profiles(cat_tr, cat_va, rate):
+    """Value Difference Metric: replace each categorical by its Naive-Bayes-style
+    profile P(spend band | level), with Laplace correction. Levels that predict
+    similar spending become close; columns unrelated to spend become ~constant."""
+    band = pd.qcut(rate, VDM_BINS, labels=False, duplicates="drop")
+    n_band = band.max() + 1
+    blocks_tr, blocks_va, sizes = [], [], []
+    for c in cat_tr.columns:
+        counts = pd.crosstab(cat_tr[c].to_numpy(), band).reindex(columns=range(n_band), fill_value=0)
+        prof = (counts + LAPLACE).div(counts.sum(1) + LAPLACE * n_band, axis=0)
+        blocks_tr.append(prof.loc[cat_tr[c]].to_numpy())
+        # Level unseen in train: no evidence, so use the uniform (prior) profile.
+        blocks_va.append(prof.reindex(cat_va[c]).fillna(1 / n_band).to_numpy())
+        sizes.append(n_band)
+    return np.hstack(blocks_tr) * VDM_SCALE, np.hstack(blocks_va) * VDM_SCALE, sizes
+
+
+def build_features(X_train, X_val, rate):
     """Fit preprocessing on X_train only, apply to both. Returns float32 tensors."""
     X_train = X_train.drop(columns=DROP, errors="ignore")
     X_val = X_val.drop(columns=DROP, errors="ignore")
@@ -49,24 +69,22 @@ def build_features(X_train, X_val):
     # Categoricals: missing = its own "NA" level; levels come from train only.
     cat_tr = X_train[cat].fillna("NA").astype(str)
     cat_va = X_val[cat].fillna("NA").astype(str)
-    dum_tr = pd.get_dummies(cat_tr, dtype=float)
-    dum_va = pd.get_dummies(cat_va, dtype=float).reindex(columns=dum_tr.columns, fill_value=0.0)
+    dum_tr, dum_va, sizes = vdm_profiles(cat_tr, cat_va, rate)
 
-    A = np.hstack([num_tr.to_numpy(float), dum_tr.to_numpy()])
-    B = np.hstack([num_va.to_numpy(float), dum_va.to_numpy()])
+    A = np.hstack([num_tr.to_numpy(float), dum_tr])
+    B = np.hstack([num_va.to_numpy(float), dum_va])
 
-    # Standardize numerics only; dummies stay 0/1 (standardizing them blows up
-    # rare levels). A mismatch on one categorical then adds 2 to the squared distance.
+    # Standardize numerics only; VDM profiles stay on their probability scale.
     mu, sd = A.mean(0), A.std(0)
     n_num = len(num)
-    mu[n_num:], keep = 0.0, sd > 0
+    mu[n_num:], keep = 0.0, sd > 1e-9
     sd[n_num:] = 1.0
     A = (A[:, keep] - mu[keep]) / sd[keep]
     B = (B[:, keep] - mu[keep]) / sd[keep]
-    # All dummies belonging to one original categorical share one metric weight.
+    # All profile columns of one original categorical share one metric weight.
     columns = num + cat
     groups = np.r_[np.arange(n_num), np.repeat(np.arange(n_num, len(columns)),
-                                              [cat_tr[c].nunique() for c in cat])]
+                                              sizes)]
     to_t = lambda M: torch.tensor(M, dtype=torch.float32, device=DEVICE)
     return to_t(A), to_t(B), torch.tensor(groups[keep], device=DEVICE), columns
 
@@ -107,9 +125,9 @@ def learn_weights(A, y, nights, groups, columns):
 
 
 def fit_predict(X_train, y_train, X_val):
-    A, B, groups, columns = build_features(X_train, X_val)
     # Target = spend per night (+1 so day trips are defined); multiply back after.
     n_tr = X_train["NPERNOC"].to_numpy(float) + 1
+    A, B, groups, columns = build_features(X_train, X_val, y_train / n_tr)
     n_va = X_val["NPERNOC"].to_numpy(float) + 1
     y = torch.tensor(y_train / n_tr, dtype=torch.float32, device=DEVICE)
     nights = torch.tensor(n_tr, dtype=torch.float32, device=DEVICE)
