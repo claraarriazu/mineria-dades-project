@@ -58,10 +58,13 @@ def build_features(X_train, X_val):
 
 def fit_predict(X_train, y_train, X_val):
     A, B = build_features(X_train, X_val)
-    y = torch.tensor(y_train, dtype=torch.float32, device=DEVICE)
+    # Target = spend per night (+1 so day trips are defined); multiply back after.
+    n_tr = X_train["NPERNOC"].to_numpy(float) + 1
+    n_va = X_val["NPERNOC"].to_numpy(float) + 1
+    y = torch.tensor(y_train / n_tr, dtype=torch.float32, device=DEVICE)
     d = torch.cdist(B, A)                                  # val x train distances
     idx = d.topk(K, dim=1, largest=False).indices          # k nearest train rows
-    return y[idx].mean(1).cpu().numpy()
+    return y[idx].mean(1).cpu().numpy() * n_va
 
 
 if __name__ == "__main__":
