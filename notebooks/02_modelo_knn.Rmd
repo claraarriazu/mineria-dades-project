@@ -1,0 +1,296 @@
+---
+title: "ETR Travel Spending: modelo KNN"
+subtitle: "Primera entrega de modelización"
+author: "Clara Arriazu, Alex Narro, Laia Noguer i Regina Romero"
+date: "`r Sys.Date()`"
+lang: es
+output:
+  html_document:
+    toc: true
+    toc_depth: 2
+    number_sections: true
+    code_folding: show
+    theme: readable
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 4.5)
+# Las rutas son relativas a la raíz del repositorio, tanto si se compila desde notebooks/ como desde la raíz.
+root <- if (file.exists("data/raw/train.csv")) "." else ".."
+knitr::opts_knit$set(root.dir = normalizePath(root))
+```
+
+# Objetivo y elección de la técnica
+
+Queremos predecir `GASTOFI_TOTAL`, el gasto total de un viaje en euros. La
+competición evalúa con el **RMSE en euros**.
+
+De las técnicas vistas hasta ahora en el curso (reglas de asociación, KNN y
+Naive Bayes), la única que sirve para predecir una variable numérica es
+**KNN**:
+
+- Las **reglas de asociación** son una técnica descriptiva: encuentran
+  combinaciones de categorías frecuentes, pero no predicen un valor.
+- **Naive Bayes** es un clasificador: predice categorías, no importes en euros.
+- **KNN regresor** predice el gasto de un viaje como la media del gasto de sus
+  *k* viajes más parecidos del train.
+
+Partimos de los datos limpios de la primera entrega
+(`notebooks/01_eda_limpieza.Rmd`), que ya no incluyen los 3 viajes atípicos
+según los cuatro métodos de detección.
+
+Paquetes: `install.packages(c("rmarkdown", "knitr", "caret"))`.
+
+```{r carga}
+library(caret)
+train <- readRDS("data/processed/train_clean.rds")
+test  <- readRDS("data/processed/test_clean.rds")
+y <- train$GASTOFI_TOTAL
+knitr::kable(data.frame(conjunto = c("train", "test"), filas = c(nrow(train), nrow(test)),
+                        columnas = c(ncol(train), ncol(test))))
+```
+
+# Validación
+
+## Validación cruzada agrupada
+
+En el EDA vimos que hay grupos de viajes **idénticos en todas las
+predictoras** (y casi siempre con el mismo gasto). Con una validación cruzada
+aleatoria, una copia del viaje caería en entrenamiento y otra en validación:
+KNN encontraría el vecino idéntico a distancia 0 y el error saldría
+artificialmente bajo.
+
+Por eso usamos una **validación cruzada de 5 particiones agrupada**: todos los
+viajes idénticos van siempre a la misma partición.
+
+```{r folds}
+predictoras <- setdiff(names(train), c("ID", "GASTOFI_TOTAL"))
+clave <- do.call(paste, c(lapply(train[predictoras], as.character), sep = "|"))
+grupo <- as.integer(factor(clave))
+set.seed(123)
+folds <- groupKFold(grupo, k = 5)   # índices de entrenamiento de cada partición
+
+c(viajes = nrow(train), grupos_distintos = length(unique(grupo)))
+```
+
+## Métrica en euros
+
+Probaremos el modelo con el gasto en euros y con `log1p(gasto)`. Para que la
+comparación sea justa, el RMSE **siempre se calcula en euros**: si el modelo
+predice en logaritmo, se deshace la transformación con `expm1` antes de medir
+el error.
+
+```{r metrica}
+rmse_euros <- function(en_log) function(data, lev = NULL, model = NULL) {
+  obs <- data$obs; pred <- data$pred
+  if (en_log) { obs <- expm1(obs); pred <- expm1(pred) }
+  c(RMSE = sqrt(mean((obs - pred)^2)), MAE = mean(abs(obs - pred)))
+}
+```
+
+## Línea base
+
+Un modelo que siempre predice la media del gasto de entrenamiento sirve de
+referencia: cualquier modelo útil tiene que mejorarlo.
+
+```{r linea-base}
+rmse_base <- sapply(folds, function(idx) {
+  val <- setdiff(seq_len(nrow(train)), idx)
+  sqrt(mean((y[val] - mean(y[idx]))^2))
+})
+c(RMSE_medio = mean(rmse_base), desviacion = sd(rmse_base))
+```
+
+# Preparación de los datos para KNN
+
+KNN mide la **distancia euclídea** entre viajes, así que:
+
+1. Las categóricas se convierten en variables indicadoras (0/1), una por
+   categoría menos la de referencia.
+2. Todas las variables se **estandarizan** (media 0, desviación 1). Si no, las
+   variables con valores grandes dominarían la distancia.
+3. Los pocos NA que quedan en las variables numéricas se imputan con la mediana.
+4. Se eliminan las columnas sin variabilidad.
+
+Los pasos 2 a 4 usan estadísticas de los datos, así que se calculan **dentro
+de cada partición** de la validación cruzada (argumento `preProcess` de
+`caret`), solo con los viajes de entrenamiento de esa partición.
+
+Dejamos fuera las variables con muchos NA (`GRADO_SATISF`, `ANT_ALOJA_NUM`,
+`ANT_TRANSP_NUM`, `ESTRELLAS_NUM`): imputar con la mediana miles de valores
+inventaría viajes parecidos que no lo son. Su información ya está en las
+categóricas originales (`ANT_ALOJA`, `NESTR_PPAL`...) y en `SATISF_NA`.
+`NPERNOC` se sustituye por `LOG_NPERNOC`.
+
+```{r preparacion}
+a_matriz <- function(vars) {
+  dv <- dummyVars(~ ., data = train[vars], fullRank = TRUE)
+  list(train = as.data.frame(predict(dv, train[vars])),
+       test  = as.data.frame(predict(dv, test[vars])))
+}
+preproceso <- c("medianImpute", "zv", "center", "scale")
+```
+
+# Selección de variables, del target y de *k*
+
+KNN es sensible a las **variables irrelevantes** y a la **dimensión**: cuantas
+más columnas, más se parecen todas las distancias entre sí y peor funcionan
+los vecinos. Por eso comparamos tres conjuntos de variables:
+
+| Conjunto | Contenido |
+|---|---|
+| `numericas` | Solo variables numéricas: duración (log), nº de partidas de gasto, edad, miembros del hogar, compañía, actividades e ingresos |
+| `seleccion` | Las numéricas + las categóricas más relacionadas con el gasto en el EDA: tipo de viaje, destino, transporte, alojamiento, motivo y las marcas `GASTO_*` |
+| `todas` | Todas las predictoras (salvo las de muchos NA) |
+
+Para cada conjunto probamos el target en euros y en logaritmo, y elegimos *k*
+por validación cruzada.
+
+```{r conjuntos}
+num_base <- c("LOG_NPERNOC", "N_GASTO_SI", "EDAD", "MIEMV", "N_COMPANIA",
+              "N_ACTIVIDADES", "INGR_HOG_NUM")
+cat_clave <- c("TIPOVIAJ", "PAISDEST", "TRANSP_GRUPO", "ALOJA_MERCADO", "ALOJAPRIN",
+               "MOTIV_GRUPO", "CCAADEST", grep("^GASTO_", names(train), value = TRUE), "PAQUETE")
+muchos_na <- c("GRADO_SATISF", "ANT_ALOJA_NUM", "ANT_TRANSP_NUM", "ESTRELLAS_NUM", "NPERNOC")
+conjuntos <- list(numericas = num_base,
+                  seleccion = c(num_base, cat_clave),
+                  todas     = setdiff(predictoras, muchos_na))
+rejilla_k <- data.frame(k = c(1:10, 12, 15, 20, 25, 30, 40))
+
+ajustar_knn <- function(X, en_log) {
+  set.seed(123)
+  train(X, if (en_log) log1p(y) else y, method = "knn", preProcess = preproceso,
+        trControl = trainControl(index = folds, summaryFunction = rmse_euros(en_log)),
+        metric = "RMSE", maximize = FALSE, tuneGrid = rejilla_k)
+}
+```
+
+```{r comparacion}
+modelos <- list(); comparacion <- NULL
+for (n in names(conjuntos)) {
+  X <- a_matriz(conjuntos[[n]])$train
+  for (en_log in c(FALSE, TRUE)) {
+    m <- ajustar_knn(X, en_log)
+    modelos[[paste(n, en_log)]] <- m
+    mejor <- m$results[which.min(m$results$RMSE), ]
+    comparacion <- rbind(comparacion, data.frame(
+      variables = n, columnas = ncol(X), target = if (en_log) "log1p(euros)" else "euros",
+      k = mejor$k, RMSE = round(mejor$RMSE, 1), RMSE_sd = round(mejor$RMSESD, 1),
+      MAE = round(mejor$MAE, 1)))
+  }
+}
+knitr::kable(comparacion, row.names = FALSE,
+             caption = "Mejor k de cada combinación (validación cruzada agrupada, 5 particiones)")
+```
+
+```{r curvas-k, fig.height=4.5}
+colores <- c(numericas = "#9ECAE1", seleccion = "#257C89", todas = "#EAB660")
+plot(NULL, xlim = range(rejilla_k$k), ylim = range(sapply(modelos, function(m) m$results$RMSE)),
+     xlab = "k (número de vecinos)", ylab = "RMSE en euros (CV)",
+     main = "Error de validación según k")
+for (nm in names(modelos)) {
+  r <- modelos[[nm]]$results; partes <- strsplit(nm, " ")[[1]]
+  lines(r$k, r$RMSE, col = colores[partes[1]], lwd = 2, lty = if (partes[2] == "TRUE") 2 else 1)
+}
+abline(h = mean(rmse_base), col = "grey50", lty = 3)
+legend("topright", bty = "n", cex = .8, lwd = 2,
+       legend = c(names(colores), "target en euros", "target en log", "línea base (media)"),
+       col = c(colores, "black", "black", "grey50"), lty = c(1, 1, 1, 1, 2, 3))
+```
+
+**Qué encontramos:**
+
+- Todos los modelos mejoran claramente la línea base
+  (`r round(mean(rmse_base))` €).
+- Las **categóricas del viaje** son las que más aportan: pasar de
+  `numericas` a `seleccion` reduce mucho el error.
+- Añadir **todas** las variables no ayuda: las sociodemográficas y las
+  actividades añaden dimensiones poco relacionadas con el gasto, que alejan a
+  los vecinos realmente parecidos. Es el problema de las variables
+  irrelevantes que vimos en teoría.
+- *k* pequeño sobreajusta y *k* grande promedia viajes demasiado distintos; el
+  mínimo está en un punto intermedio.
+
+# Modelo final
+
+```{r elegir}
+mejor_fila <- comparacion[which.min(comparacion$RMSE), ]
+knitr::kable(mejor_fila, row.names = FALSE, caption = "Configuración elegida")
+mejor_log <- mejor_fila$target != "euros"
+modelo_final <- modelos[[paste(mejor_fila$variables, mejor_log)]]
+```
+
+El modelo elegido es KNN con el conjunto **`r mejor_fila$variables`**, el
+target en **`r mejor_fila$target`** y **k = `r mejor_fila$k`**. Su RMSE de
+validación es de **`r mejor_fila$RMSE` €** (± `r mejor_fila$RMSE_sd` entre
+particiones), frente a `r round(mean(rmse_base))` € de la línea base.
+
+`caret` reentrena automáticamente el modelo elegido con **todo** el train
+(preprocesado incluido) al acabar la validación, y es el que usamos para
+predecir test.
+
+## Errores por tramo de gasto
+
+```{r errores, fig.height=4}
+# Predicciones de validación (fuera de partición) del modelo elegido.
+X_final <- a_matriz(conjuntos[[mejor_fila$variables]])
+oof <- numeric(nrow(train))
+for (idx in folds) {
+  val <- setdiff(seq_len(nrow(train)), idx)
+  pp <- preProcess(X_final$train[idx, ], method = preproceso)
+  m  <- knnreg(predict(pp, X_final$train[idx, ]), if (mejor_log) log1p(y[idx]) else y[idx],
+               k = mejor_fila$k)
+  p  <- predict(m, predict(pp, X_final$train[val, ]))
+  oof[val] <- if (mejor_log) expm1(p) else p
+}
+tramo <- cut(y, quantile(y, c(0, .5, .9, .95, 1)), include.lowest = TRUE,
+             labels = c("50 % más baratos", "50-90 %", "90-95 %", "5 % más caros"))
+knitr::kable(data.frame(
+  tramo = levels(tramo), viajes = as.vector(table(tramo)),
+  gasto_medio = round(tapply(y, tramo, mean)),
+  prediccion_media = round(tapply(oof, tramo, mean)),
+  RMSE = round(tapply((y - oof)^2, tramo, function(e) sqrt(mean(e))))), row.names = FALSE)
+
+plot(y, oof, log = "xy", pch = 16, cex = .4, col = "#257C8960",
+     xlab = "Gasto real (€)", ylab = "Gasto predicho (€)", main = "Predicción de validación vs gasto real")
+abline(0, 1, col = "#C0392B", lwd = 2)
+```
+
+**Qué encontramos:** como cualquier método que promedia vecinos, KNN
+**infraestima los viajes más caros** y sobreestima los más baratos: la media
+de *k* viajes tiende hacia valores centrales. El 5 % de viajes más caros es
+donde se concentra el error, y donde más pesa en el RMSE.
+
+# Predicción de test y fichero de envío
+
+```{r envio}
+p_test <- predict(modelo_final, newdata = X_final$test)
+if (mejor_log) p_test <- expm1(p_test)
+
+envio <- data.frame(ID = test$ID, GASTOFI_TOTAL = round(p_test, 2))
+stopifnot(nrow(envio) == 1509, identical(envio$ID, test$ID),
+          !anyNA(envio$GASTOFI_TOTAL), all(envio$GASTOFI_TOTAL >= 0))
+
+dir.create("submissions", showWarnings = FALSE)
+fichero <- sprintf("submissions/%s_knn_k%d_cv%.0f.csv", format(Sys.Date(), "%Y%m%d"),
+                   mejor_fila$k, mejor_fila$RMSE)
+write.csv(envio, fichero, row.names = FALSE)
+fichero
+summary(envio$GASTOFI_TOTAL)
+```
+
+# Resumen
+
+- **Técnica:** KNN regresor, la única de las vistas en el curso que predice
+  una variable numérica.
+- **Validación:** 5 particiones agrupadas para que los viajes idénticos no
+  estén a la vez en entrenamiento y validación. El RMSE se mide siempre en euros.
+- **Preparación:** variables indicadoras para las categóricas y
+  estandarización e imputación por mediana calculadas dentro de cada partición.
+- **Resultado:** con `r mejor_fila$variables`, target en
+  `r mejor_fila$target` y k = `r mejor_fila$k`, el RMSE de validación es de
+  `r mejor_fila$RMSE` €, frente a `r round(mean(rmse_base))` € de predecir la media.
+- **Limitaciones:** KNN no aprende qué variables importan (todas pesan igual
+  en la distancia) e infraestima los viajes caros. En próximas entregas
+  compararemos con otros modelos que sí ponderan las variables.
