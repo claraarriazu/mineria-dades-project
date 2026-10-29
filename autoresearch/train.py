@@ -47,9 +47,12 @@ def build_features(X_train, X_val):
     A = np.hstack([num_tr.to_numpy(float), dum_tr.to_numpy()])
     B = np.hstack([num_va.to_numpy(float), dum_va.to_numpy()])
 
-    # Standardize with train stats; drop zero-variance columns.
+    # Standardize numerics only; dummies stay 0/1 (standardizing them blows up
+    # rare levels). A mismatch on one categorical then adds 2 to the squared distance.
     mu, sd = A.mean(0), A.std(0)
-    keep = sd > 0
+    n_num = len(num)
+    mu[n_num:], keep = 0.0, sd > 0
+    sd[n_num:] = 1.0
     A = (A[:, keep] - mu[keep]) / sd[keep]
     B = (B[:, keep] - mu[keep]) / sd[keep]
     to_t = lambda M: torch.tensor(M, dtype=torch.float32, device=DEVICE)
