@@ -24,6 +24,7 @@ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 K = 12
 DROP = ["ANYO", "MES"]                    # constant in train and test
 FORCE_CATEGORICAL = ["CCAA_RESIDENCIA"]   # integer codes, not quantities
+W_NPERNOC = 1.75                          # extra weight on trip length in the distance
 
 
 def build_features(X_train, X_val):
@@ -55,6 +56,8 @@ def build_features(X_train, X_val):
     sd[n_num:] = 1.0
     A = (A[:, keep] - mu[keep]) / sd[keep]
     B = (B[:, keep] - mu[keep]) / sd[keep]
+    A[:, num.index("NPERNOC")] *= W_NPERNOC   # numerics come first and are always kept
+    B[:, num.index("NPERNOC")] *= W_NPERNOC
     to_t = lambda M: torch.tensor(M, dtype=torch.float32, device=DEVICE)
     return to_t(A), to_t(B)
 
