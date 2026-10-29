@@ -24,5 +24,17 @@ Naive KNN from notebooks/02_modelo_knn.Rmd ported to PyTorch: all columns, one-h
 |---|---|---|---|---|
 | 2026-10-29 | model 1.csv (earlier KNN, R notebook) | – | – | 281.75 |
 | 2026-10-29 | 20261029_knn_vdm_bag3_cv192.csv | 4dbec06 | 192.34 | 206.47 |
+| 2026-10-29 | 20261029_knn_vdm_kernel_cv189.csv | 0f0931d | 189.34 | 195.42 |
 
 Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the same CV folds plus noise of the public subset. If later gaps grow, we are overfitting the dev CV.
+
+## Runs 11–20 (210.65 → 189.34)
+- **Target offset: spend / (NPERNOC + 10)** instead of + 1 (210.7 → 200.3). Why: a trip's cost = a fixed part (transport, mostly) + a per-night part. Dividing by nights + 1 assumes almost everything is per-night, so a 1-night trip and a 7-night trip at the same daily rate look very different in "rate" even when the transport dominates. The offset says "the fixed part ≈ 10 nights' worth". Sweep: 0.5: 218, 1: 211, 4: 206, 8: 201, 10: 200, 12: 201, 20: 207, a smooth U shape, so it isn't a noise pick.
+- **Local linear regression on the neighbours** (rate vs nights, ridge on the slope; discarded): always worse, converging to the plain mean as the ridge grows. 12 neighbours are too few to estimate a slope; the offset already handles the duration effect.
+- **Metric learning: temperature 0.04 → 0.08, steps 400 → 800** (200.3 → 194.0). A softer soft-neighbour loss spreads gradient over more neighbours (more stable), and 800 steps converge further. 1600 steps overfit the training fold (205). AdamW weight decay toward weight 1 only hurt (0.05: 200.8).
+- **Bagging 3 learned metrics** (194.0 → 192.3): learn the metric 3× with different random mini-batches, run KNN with each, average the predictions. Reduces the variance of the learned weights. 6 metrics: 191.3, but double the runtime, so not used during the loop.
+- **Count features N_GASTO, N_ACTI** (number of spending categories / activities marked Sí; 192.3 → 191.6, small).
+- **Ordinal ranks as extra numerics** (discarded): no gain. VDM already places each ordinal level by its spend profile, which is more informative than its rank.
+- **Gaussian kernel weights on the k = 12 neighbours** (191.6 → 189.3): w = exp(-(d² − d₁²) / (4T)), with T the temperature used in metric learning. Now prediction and training use the same kind of soft-neighbour average. The earlier tricube attempt (run 3) failed because the metric was bad then; with a learned metric, closer really means more similar. Width 1×T is too peaked (200.6), 4–8× is flat (189.3–189.7). Duplicates: the weight is relative to the *nearest* neighbour, so the nearest always gets weight 1 whether it is at distance 0 or not. There is no special case for d = 0 and no 1/d blow-up.
+- **k re-checked several times**: flat between 6 and 12 after each change (differences < 1.5 €, noise). Kept 12.
+- **Public LB**: the dev → public gap fell from 14 € (192.3 → 206.5) to 6 € (189.3 → 195.4), so the kernel generalizes and isn't a CV artefact.
