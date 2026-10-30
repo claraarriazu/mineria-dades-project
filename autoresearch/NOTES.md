@@ -27,6 +27,7 @@ Naive KNN from notebooks/02_modelo_knn.Rmd ported to PyTorch: all columns, one-h
 | 2026-10-29 | 20261029_knn_vdm_kernel_cv189.csv | 0f0931d | 189.34 | 195.42 |
 | 2026-10-30 | 20261030_knn_vdm_nightband_bag6_cv187.csv | 1b83f98 | 186.78 | 194.96 |
 | 2026-10-30 | 20261030_knn_vdm_resid_bag9_cv185.csv | ac8af8f | 184.64 | **188.04** |
+| 2026-10-30 | 20261030_knn_boost2_k20_bag9_cv183.csv | a251c06 | 182.65 | 192.17 |
 
 Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the same CV folds plus noise of the public subset. If later gaps grow, we are overfitting the dev CV.
 
@@ -157,3 +158,7 @@ Also: rate = y / (nights + 10)^β gave 188.7 at β = 0.8 and 194.1 at β = 1.2, 
 - Residual stage: shrink 0.7 (184.5) and 50 neighbours (184.6) are equal to 0.5 / 30. A **third** boosting round: 184.8, no gain.
 - **Stage 2 with its own learned metric** (mean 184.74 → 184.09; −0.63 / −0.57 / −0.75 on the 3 seeds): the residual KNN now learns its own column weights (same NCA-style procedure, 200 steps, target = the stage-1 leave-one-out residuals). Stage 1 finds trips with similar *spending*; stage 2 finds trips on which stage 1 makes a similar *error*. That is gradient boosting with KNN as the base learner and a separately learned distance per stage. Runtime ≈ 7 min.
 - **Residual shrink 0.5 → 1.0** (mean 184.09 → 183.46, consistent on 3 seeds; seed 0: 0.5: 184.0, 0.7: 183.6, 1.0: 183.45). With its own metric, the stage-2 neighbours are good enough to add their full average residual. Simpler to explain, too: **prediction = stage-1 KNN + stage-2 KNN on the stage-1 errors.** Residual metric with 400 steps: 183.75 vs 184.01 (noise), so 200 stays.
+- **Stage-1 k 12 → 20** (mean 183.46 → 182.48, consistent on 3 seeds; k 16: 182.8, 20: 182.65, 25: 182.5). With stage 2 correcting local bias, stage 1 can average more neighbours (less variance): the usual bias/variance trade-off, split between the two stages.
+
+### ⚠️ Public LB went the other way
+a251c06 (dev 182.65, 3-seed mean 182.48) scored **192.17** on the public LB, worse than ac8af8f (dev 184.64 → public 188.04). Dev improved 2.3 € on every seed but public worsened 4.1 €. Possible causes: (1) noise in the small public split, where RMSE is dominated by a handful of very expensive trips; (2) the last three boosting tweaks (stage-2 own metric, shrink 1.0, k = 20) were all tuned on the same dev folds, so part of their gain is CV optimism. We do NOT tune on the public LB (rule 11). **Decision for the humans: run `--lockbox` on both ac8af8f and a251c06 and pick with that.** Suggested Kaggle final selections (2 allowed): one of each, to hedge.
