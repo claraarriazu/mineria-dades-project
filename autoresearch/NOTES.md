@@ -117,3 +117,24 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 - 9 bagged metrics: 186.5 (−0.3 for +50 % runtime), not adopted. k re-check: 10: 187.0, 12: 186.8, 15: 186.7, flat.
 - VDM bands built on spend / (nights + 1 or 4) while the target uses + 10: 193.6 / 194.4, clearly worse (and on total spend: 191.4). **The VDM bands must be built on the same rate the KNN predicts.** Then the profiles describe exactly the quantity being averaged.
 - **Best model over 3 seeds**: 186.78 / 187.58 / 187.41, so **mean 187.3 ± 0.4 €** (seed spread). That's the number to quote, rather than the single best seed.
+
+## Interpretation: what the learned distance looks at
+Raw learned weights aren't comparable across columns (a VDM column whose levels have almost identical profiles, like SEXO, gets a huge weight that still contributes ~nothing). So train.py now prints the **effective importance** = weight × 2 × (summed variance of the column's dimensions) = the column's average share of the squared distance between two trips, averaged over all fits:
+
+| feature | share of distance |
+|---|---|
+| ALOJAPRIN (accommodation type) | 11.7 % |
+| NOCHES_BANDA (trip-length band) | 8.8 % |
+| PROVDEST (destination province) | 7.4 % |
+| NPERNOC (nights) | 7.2 % |
+| PAISDEST (destination country) | 6.8 % |
+| TRANSPRIN (main transport) | 6.3 % |
+| TIPOVIAJ (trip type) | 5.6 % |
+| CCAADEST (destination region) | 5.1 % |
+| CCAA_RESIDENCIA (home region) | 5.1 % |
+| NESTR_PPAL (hotel stars) | 3.6 % |
+| N_GASTO (# spending categories) | 3.4 % |
+| GASTO_ALOJA (paid for lodging) | 2.5 % |
+
+Reading: two trips are "similar" mainly if they have the same kind of lodging, a similar length (16 % in total), the same destination (19 % across province / country / region) and the same transport. This matches intuition: lodging and transport are the big-ticket items, and length multiplies the daily costs. Demographics (age, sex, household) have almost no effective weight.
+Also: rate = y / (nights + 10)^β gave 188.7 at β = 0.8 and 194.1 at β = 1.2, so linear-with-offset is the right shape. VDM bands re-check: 15: 187.2, 20: 186.8, 25: 192.9.
