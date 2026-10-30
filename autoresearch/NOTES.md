@@ -168,5 +168,5 @@ a251c06 (dev 182.65, 3-seed mean 182.48) scored **192.17** on the public LB, wor
 - **Dropped the ×(nights + 10) neighbour weighting** in both stages: seed 0 182.46 vs 182.65, seed 10 181.37 vs 181.25, equal, so we keep the simpler model. Stage 2 already corrects what that weighting did.
 - Dedup of the training pool **must stay**: the stage-2 leave-one-out relies on there being no hidden copies of a trip in the training pool. Otherwise a copy gives a zero residual and stage 2 would learn from a leak.
 
-### Current final model (commit after run ~108; dev CV 182.46)
+### Current final model (commit 9f9fc11; dev CV 182.46, seeds 182.46 / 181.37 / 183.47, mean 182.43)
 1. target rate = spend / (NPERNOC + 10); 2. features: standardized numerics + N_GASTO, N_ACTI + NOCHES_BANDA; categoricals → VDM profiles P(rate band | level) over 20 bands, Laplace 1; 3. training pool deduplicated; 4. **stage 1**: learned per-column metric (NCA-style soft-LOO, 800 steps), k = 20, Gaussian kernel; 5. **stage 2**: leave-one-out stage-1 residuals of the training trips, a *second* learned metric on those residuals (200 steps), add the kernel average of the residuals of the 30 nearest; 6. bagging: 9 seeds, predictions averaged; 7. multiply back by (NPERNOC + 10).
