@@ -84,14 +84,14 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 
 ---
 ## SUMMARY: the final model in one page (for the oral)
-**Dev CV 186.78 € (repeated grouped 5-fold, 3 repeats; mean over 3 metric seeds 187.3 ± 0.4). Public LB 194.96. Baseline KNN: 369.55.**
+**Dev CV 185.96 € (repeated grouped 5-fold, 3 repeats; mean over 3 metric seeds 186.1, spread 185.0–187.2). Last public LB 194.96 (model at 186.78). Baseline KNN: 369.55.** (Updated after run ~89: + dedupe of the training pool, + nights-weighted neighbours, 9 bags.)
 
 1. **Target**: predict the *rate* = spend / (NPERNOC + 10), then multiply back by the trip's (NPERNOC + 10). Trip cost ≈ fixed part + per-night part; the offset 10 encodes "the fixed part ≈ 10 nights' worth". (369.6 → 348 with +1; 211 → 200 when going from +1 to +10.)
 2. **Features**: numerics median-imputed and standardized; counts N_GASTO and N_ACTI; trip-length bands NOCHES_BANDA as an extra categorical.
 3. **Categoricals → VDM (Naive Bayes, Clase 8)**: each level is replaced by P(rate band | level) over 20 quantile bands, with the Laplace correction. Two levels are close if they lead to similar spending; columns unrelated to spending contribute ~0 distance.
 4. **Learned distance (NCA-style)**: one positive weight per original column, learned on the training fold by gradient descent (GPU) on a leave-one-out *soft* KNN loss in euros (exact copies of the query masked). A model is used only to learn the distance; the predictor is still KNN.
-5. **Prediction**: k = 12 nearest trips; Gaussian kernel weights relative to the nearest neighbour (bounded, so duplicates at distance 0 get no special treatment).
-6. **Bagging**: the metric is learned 6 times with different random mini-batches and the 6 KNN predictions are averaged (lower variance).
+5. **Prediction**: training pool deduplicated (one row per repeated record); k = 12 nearest trips; Gaussian kernel weights relative to the nearest neighbour (bounded, so duplicates at distance 0 get no special treatment), times (nights + 10) of the neighbour (euro least squares).
+6. **Bagging**: the metric is learned 9 times with different random mini-batches and the 6 KNN predictions are averaged (lower variance).
 
 **Biggest single gains**: unscaled dummies (−60), learned metric (−15), offset 10 (−10), VDM (−9.4), kernel weights (−2.3).
 **Honesty points**: seed noise ±0.5 €, so sub-1 € gains were verified on 2 seeds. One "gain" (random subspace) turned out to be a lucky seed and was reverted. The dev CV is ~6–8 € optimistic vs the public LB because we tuned many knobs on the same folds. **The lockbox (20 % held out, never used) is the honest final check.**
@@ -146,3 +146,4 @@ Also: rate = y / (nights + 10)^β gave 188.7 at β = 0.8 and 194.1 at β = 1.2, 
 - **(b) Neighbour weight × (nights + 10)**: on top of the kernel, longer neighbour trips weigh more. With prediction = s · rate, this is the weighted least-squares estimate of the rate *in euros* (it minimises the euro error of the neighbours for p ≈ 1–2), i.e. it matches the RMSE metric.
 - Separately each was within noise (−0.2 / −0.4); together: seed 0: 186.00, seed 10: 185.21, seed 20: 188.62 (previous best: 186.78 / 187.58 / 187.41). **Mean −0.65 €, but the spread across seeds grew** (3.4 € vs 0.8 €). Kept on the mean, with that caveat. A bigger bag (more metrics) would reduce the spread if needed for the final submission.
 - Hard constraint "neighbours must share Spain/abroad" (DESTESP): 187.6, no gain; the metric already separates them.
+- **9 bagged metrics** with (a)+(b): seeds 185.96 / 185.04 / 187.23, **mean 186.08** (vs 186.61 with 6), and the seed spread shrinks from 3.4 to 2.2 €. More bags = lower variance of neighbour selection. Runtime ≈ 6 min/run, still under the 10-min limit.
