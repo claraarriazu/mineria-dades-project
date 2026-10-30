@@ -38,6 +38,7 @@ LR = 0.04
 BATCH_SIZE = 128                         # query rows; every train row is a candidate
 TEMPERATURE_SCALE = 0.08                 # fraction of typical initial squared distance
 LEARNED_WEIGHTS = []
+IMPORTANCE = []
 
 
 def vdm_profiles(cat_tr, cat_va, rate):
@@ -151,6 +152,11 @@ def fit_predict(X_train, y_train, X_val):
     for seed in range(N_METRICS):
         weights, temperature = learn_weights(A, y, nights, groups, columns, seed)
         LEARNED_WEIGHTS.append(pd.Series(weights.cpu().numpy(), index=columns))
+        # Effective importance: average share of each column in the squared distance
+        # (weight x 2 x summed variance of its dimensions); comparable across columns.
+        spread = torch.zeros_like(weights).index_add_(0, groups, 2 * A.var(0))
+        imp = (weights * spread).cpu().numpy()
+        IMPORTANCE.append(pd.Series(imp / imp.sum(), index=columns))
         sw = weights[groups].sqrt()
         d = torch.cdist(B * sw, A * sw)                    # val x train distances
         dist, idx = d.topk(K, dim=1, largest=False)        # k nearest train rows
@@ -177,3 +183,6 @@ if __name__ == "__main__":
         print("learned weights (mean across fits; squared-distance multipliers):")
         print("top 10: " + ", ".join(f"{name}={value:.3f}" for name, value in average.head(10).items()))
         print("bottom 5: " + ", ".join(f"{name}={value:.3f}" for name, value in average.tail(5).items()))
+        share = pd.concat(IMPORTANCE, axis=1).mean(axis=1).sort_values(ascending=False)
+        print("effective importance (share of distance), top 12: "
+              + ", ".join(f"{name}={value:.1%}" for name, value in share.head(12).items()))
