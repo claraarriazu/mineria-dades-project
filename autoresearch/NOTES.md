@@ -102,3 +102,9 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 - **What we do NOT do**: no special case for distance 0, no "copy the target of an identical row". The CV is *grouped* (copies are always in the same fold), so the dev scores never benefit from duplicates. During metric learning, copies of the query row are masked.
 - **Honest caveat**: our generic Gaussian kernel gives the nearest neighbour weight 1 and the others less. A test row with an exact copy in train therefore gives that copy somewhat more weight than an average neighbour, the same as any distance-weighted KNN. It is not a special case, but it is a channel through which the duplicates can affect the public LB. The public LB was *worse* than dev CV in every submission, so there is no sign of the model profiting from it.
 - **Recommendation**: report the duplicates to the teaching staff, as AGENTS.md asks.
+
+## Runs 63–73 (no new gains; best stays 186.78)
+- Metric steps 600 / 1200 with 6 bags: 187.3 / 189.3, so 800 stays. k varied across bag members (8/12/16): 186.5, noise. Laplacian kernel exp(−d/h): 187.4, the Gaussian is better.
+- **Dedupe the training pool** (one row per group of identical records): 186.6, equal. Not adopted under the keep rule, but it's a defensible variant if the staff consider the duplicates a problem.
+- GRADO_SATISF as a categorical: 188.4, worse. **Row bagging** (each metric learned on 80 % of the trips): 188.9, worse; less data per metric hurts more than the diversity helps.
+- **Ablation**: removing the count features N_GASTO / N_ACTI costs +2.1 € (188.8), so they matter: the *number* of spending categories is a strong proxy for how "full" a trip was.
