@@ -140,3 +140,9 @@ Reading: two trips are "similar" mainly if they have the same kind of lodging, a
 Also: rate = y / (nights + 10)^β gave 188.7 at β = 0.8 and 194.1 at β = 1.2, so linear-with-offset is the right shape. VDM bands re-check: 15: 187.2, 20: 186.8, 25: 192.9.
 - **Ablation**: dropping 15 demographic columns that each have a small effective importance (sex, marital status, nationality, household type, education, employment, age…) makes the model *worse* (189.2, +2.5). Small individual shares add up, so the learned metric already makes good use of them. Lesson: a low importance is not a reason to drop a variable without checking the CV.
 - Final re-checks under the best configuration (all within seed noise): initial NPERNOC weight 1.0 / 3.0 (187.3 / 186.5), metric temperature 0.06 / 0.11 (186.5 / 187.6), k 10 / 15, VDM bands 15 / 25. **All hyperparameters sit at a flat optimum, so the plateau is confirmed (~90 runs).**
+
+## Run ~88: combining two near-misses (mean over 3 seeds 187.26 → 186.61)
+- **(a) Dedupe the training pool**: keep one row per group of identical records. A trip recorded 3 times would otherwise take 3 of the 12 neighbour slots and count triple.
+- **(b) Neighbour weight × (nights + 10)**: on top of the kernel, longer neighbour trips weigh more. With prediction = s · rate, this is the weighted least-squares estimate of the rate *in euros* (it minimises the euro error of the neighbours for p ≈ 1–2), i.e. it matches the RMSE metric.
+- Separately each was within noise (−0.2 / −0.4); together: seed 0: 186.00, seed 10: 185.21, seed 20: 188.62 (previous best: 186.78 / 187.58 / 187.41). **Mean −0.65 €, but the spread across seeds grew** (3.4 € vs 0.8 €). Kept on the mean, with that caveat. A bigger bag (more metrics) would reduce the spread if needed for the final submission.
+- Hard constraint "neighbours must share Spain/abroad" (DESTESP): 187.6, no gain; the metric already separates them.
