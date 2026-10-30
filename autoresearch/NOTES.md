@@ -50,3 +50,9 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 - By **true** spend decile: the top 10 % of trips (mean 1780 €) are under-predicted by 169 € on average with RMSE 486. They dominate the squared error, and the 20 worst trips alone are 32 % of it.
 - By **predicted** decile, predictions are well calibrated: E[actual | pred] ≈ pred in every decile (e.g. 1669 vs 1704 in the top). Stretching predictions away from the mean (×1.05) makes RMSE worse (188.6).
 - Interpretation: the under-prediction of expensive trips is regression to the mean, not a bias we can fix by rescaling. Expensive trips look like ordinary trips in the survey features. To improve further we need *better neighbours* (a more expressive metric), not a correction of the output.
+
+## Runs 28–38 (189.34 → 187.49)
+- **Richer metrics overfit**: one weight per VDM dimension (~1600 weights instead of ~90) gave 190.7. Training the metric with the exact prediction rule (kernel over the top-12/30 only) gave 197.0/201.6: the global soft-neighbour loss spreads the gradient over many rows and is a smoother, better-regularised objective. We skipped a low-rank NCA projection for the same capacity reason. (Codex's sandbox had no GPU, so these were run by hand.)
+- **Re-checks** (all kept at their current value): LR 0.02/0.08 worse than 0.04; batch 256 worse than 128; Laplace 0.5/3 worse than 1; capping extreme neighbour rates at the 99.5 % quantile was worse (190.2), so the extreme trips carry real signal.
+- **VDM_SCALE 3 → 2** (189.3 → 188.3, flat from 1 to 3; small).
+- **Random-subspace bagging** (188.3 → 187.5): each of the 3 bagged metrics is learned on a random 70 % of the columns (NPERNOC always kept), as in random-subspace KNN ensembles (Ho, 1998). Members make more different errors, so their average is better. 50 % of the columns is too few (193.8), and 6 members add nothing over 3.
