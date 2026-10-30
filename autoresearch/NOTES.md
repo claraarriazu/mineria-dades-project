@@ -84,7 +84,7 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 
 ---
 ## SUMMARY: the final model in one page (for the oral)
-**Dev CV 186.78 € (repeated grouped 5-fold, 3 repeats). Public LB 194.96. Baseline KNN: 369.55.**
+**Dev CV 186.78 € (repeated grouped 5-fold, 3 repeats; mean over 3 metric seeds 187.3 ± 0.4). Public LB 194.96. Baseline KNN: 369.55.**
 
 1. **Target**: predict the *rate* = spend / (NPERNOC + 10), then multiply back by the trip's (NPERNOC + 10). Trip cost ≈ fixed part + per-night part; the offset 10 encodes "the fixed part ≈ 10 nights' worth". (369.6 → 348 with +1; 211 → 200 when going from +1 to +10.)
 2. **Features**: numerics median-imputed and standardized; counts N_GASTO and N_ACTI; trip-length bands NOCHES_BANDA as an extra categorical.
@@ -112,3 +112,8 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 ## Runs 74–80 (second Codex brainstorm; nothing beat 186.78)
 - More count families (companions VIAJA_*, package parts PAQ_*): 193.3, much worse; these flags carry little spending signal and the new numerics distort the distance. N_GASTO also as a VDM categorical: 187.2, no gain.
 - Hellinger VDM (√ of the profiles): 189.8–190.6, worse. Polyak averaging of the last 200 metric iterates: 186.9, equal. Extra neighbour weight (nights+10)^p (p = 2 is the least-squares rate in euros): 186.4 / 187.0, within noise. Smoothing profiles over adjacent spend bands: 189.1, worse (fine band detail matters).
+
+## Runs 81–84
+- 9 bagged metrics: 186.5 (−0.3 for +50 % runtime), not adopted. k re-check: 10: 187.0, 12: 186.8, 15: 186.7, flat.
+- VDM bands built on spend / (nights + 1 or 4) while the target uses + 10: 193.6 / 194.4, clearly worse (and on total spend: 191.4). **The VDM bands must be built on the same rate the KNN predicts.** Then the profiles describe exactly the quantity being averaged.
+- **Best model over 3 seeds**: 186.78 / 187.58 / 187.41, so **mean 187.3 ± 0.4 €** (seed spread). That's the number to quote, rather than the single best seed.
