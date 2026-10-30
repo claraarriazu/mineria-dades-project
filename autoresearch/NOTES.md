@@ -108,3 +108,7 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 - **Dedupe the training pool** (one row per group of identical records): 186.6, equal. Not adopted under the keep rule, but it's a defensible variant if the staff consider the duplicates a problem.
 - GRADO_SATISF as a categorical: 188.4, worse. **Row bagging** (each metric learned on 80 % of the trips): 188.9, worse; less data per metric hurts more than the diversity helps.
 - **Ablation**: removing the count features N_GASTO / N_ACTI costs +2.1 € (188.8), so they matter: the *number* of spending categories is a strong proxy for how "full" a trip was.
+
+## Runs 74–80 (second Codex brainstorm; nothing beat 186.78)
+- More count families (companions VIAJA_*, package parts PAQ_*): 193.3, much worse; these flags carry little spending signal and the new numerics distort the distance. N_GASTO also as a VDM categorical: 187.2, no gain.
+- Hellinger VDM (√ of the profiles): 189.8–190.6, worse. Polyak averaging of the last 200 metric iterates: 186.9, equal. Extra neighbour weight (nights+10)^p (p = 2 is the least-squares rate in euros): 186.4 / 187.0, within noise. Smoothing profiles over adjacent spend bands: 189.1, worse (fine band detail matters).
