@@ -30,7 +30,7 @@ VDM_BINS = 20                             # spend-per-night quantile bands used 
 LAPLACE = 1.0                             # Laplace correction for rare levels (Clase 8)
 VDM_SCALE = 2.0                           # makes a VDM block comparable to a 0/1 dummy block
 NIGHT_OFFSET = 10.0                       # target = spend / (NPERNOC + offset)
-N_METRICS = 6                             # metrics learned per fit, predictions averaged
+N_METRICS = 9                             # metrics learned per fit, predictions averaged
 KERNEL_T = 4.0                            # kernel width x training temperature (inf = uniform)
 LEARN_WEIGHTS = True
 N_STEPS = 800
