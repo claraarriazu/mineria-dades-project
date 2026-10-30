@@ -140,6 +140,9 @@ def learn_weights(A, y, nights, groups, columns, seed=0):
 
 
 def fit_predict(X_train, y_train, X_val):
+    # Duplicated records of the same trip would fill several neighbour slots: keep one.
+    keep = ~X_train.duplicated().to_numpy()
+    X_train, y_train = X_train[keep], y_train[keep]
     # Target = spend per night (+1 so day trips are defined); multiply back after.
     n_tr = X_train["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
     A, B, groups, columns = build_features(X_train, X_val, y_train / n_tr)
@@ -162,6 +165,7 @@ def fit_predict(X_train, y_train, X_val):
         dist, idx = d.topk(K, dim=1, largest=False)        # k nearest train rows
         # Same Gaussian kernel as in metric learning, restricted to the k nearest.
         w = (-(dist.square() - dist[:, :1].square()) / (KERNEL_T * temperature)).exp()
+        w = w * nights[idx]   # longer neighbour trips weigh more (euro least squares, p=1)
         preds.append((w * y[idx]).sum(1) / w.sum(1))
     return torch.stack(preds).mean(0).cpu().numpy() * n_va
 
