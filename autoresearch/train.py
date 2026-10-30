@@ -32,7 +32,8 @@ VDM_SCALE = 2.0                           # makes a VDM block comparable to a 0/
 NIGHT_OFFSET = 10.0                       # target = spend / (NPERNOC + offset)
 N_METRICS = 9                             # metrics learned per fit, predictions averaged
 KERNEL_T = 4.0                            # kernel width x training temperature (inf = uniform)
-RESID_SHRINK = 0.3                        # stage-2 residual KNN correction (0 = off)
+RESID_SHRINK = 0.5                        # stage-2 residual KNN correction (0 = off)
+K_RESID = 30                              # neighbours used to average stage-2 residuals
 LEARN_WEIGHTS = True
 N_STEPS = 800
 LR = 0.04
@@ -175,7 +176,9 @@ def fit_predict(X_train, y_train, X_val):
             dt, it = dtt.topk(K, dim=1, largest=False)
             wt = kernel(dt, it)
             resid = y - (wt * y[it]).sum(1) / wt.sum(1)
-            pred = pred + RESID_SHRINK * (w * resid[idx]).sum(1) / w.sum(1)
+            d2, i2 = d.topk(K_RESID, dim=1, largest=False)   # residuals are noisy: average more
+            w2 = kernel(d2, i2)
+            pred = pred + RESID_SHRINK * (w2 * resid[i2]).sum(1) / w2.sum(1)
         preds.append(pred)
     return torch.stack(preds).mean(0).cpu().numpy() * n_va
 
