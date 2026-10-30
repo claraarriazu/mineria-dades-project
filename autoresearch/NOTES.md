@@ -25,6 +25,7 @@ Naive KNN from notebooks/02_modelo_knn.Rmd ported to PyTorch: all columns, one-h
 | 2026-10-29 | model 1.csv (earlier KNN, R notebook) | – | – | 281.75 |
 | 2026-10-29 | 20261029_knn_vdm_bag3_cv192.csv | 4dbec06 | 192.34 | 206.47 |
 | 2026-10-29 | 20261029_knn_vdm_kernel_cv189.csv | 0f0931d | 189.34 | 195.42 |
+| 2026-10-30 | 20261030_knn_vdm_nightband_bag6_cv187.csv | 1b83f98 | 186.78 | 194.96 |
 
 Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the same CV folds plus noise of the public subset. If later gaps grow, we are overfitting the dev CV.
 
@@ -72,3 +73,9 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 - **Two-stage residual KNN** ("boosting with KNNs"): leave-one-out stage-1 residuals of the training trips, then add 0.3 × the kernel average of the neighbours' residuals: 187.8 (−0.5), within seed noise, so not worth the extra code.
 - **Huber loss** for metric learning (δ = 300 / 1000 €): 188.9 / 188.0, no gain.
 - Conclusion: the pure-KNN model sits on a plateau at ≈ 188–189 € dev CV. Further changes move the score by less than the seed noise.
+
+## Runs 55–58 (188.32 → 186.78)
+- **6 bagged metrics instead of 3** (checked on 2 seeds: 187.6 vs 188.3 and 188.4 vs 189.3, a consistent −0.8): averaging more independently learned metrics lowers the variance of neighbour selection. Runtime ≈ 250 s.
+- **Metric loss on a per-night scale** (loss / nights^0.5): 189.2, worse. Training the metric in euros matches the competition metric.
+- **NOCHES_BANDA**: trip length cut into bands (0, 1, 2, 3, 4–5, 6–7, 8–10, 11–14, 15–21, 22+ nights) and added as a categorical, so VDM gives it a spend profile (checked on 2 seeds: 186.8 vs 187.6 and 187.6 vs 188.4). Why: the target rate = spend / (nights + 10) still depends on length non-linearly (weekend trips vs long summer stays have different daily budgets). The numeric NPERNOC can only say "near / far in nights"; the band profile says "these lengths have similar daily spend".
+- Public LB 194.96 (from 195.42). Dev gained 2.6 € but public only 0.5 €; the public part of test is small and noisy, so we don't read it closely (rule 11).
