@@ -32,7 +32,7 @@ VDM_SCALE = 2.0                           # makes a VDM block comparable to a 0/
 NIGHT_OFFSET = 10.0                       # target = spend / (NPERNOC + offset)
 N_METRICS = 9                             # metrics learned per fit, predictions averaged
 KERNEL_T = 4.0                            # kernel width x training temperature (inf = uniform)
-RESID_SHRINK = 0.5                        # stage-2 residual KNN correction (0 = off)
+RESID_SHRINK = 1.0                        # stage-2 residual KNN correction (0 = off)
 K_RESID = 30                              # neighbours used to average stage-2 residuals
 RESID_STEPS = 200                         # steps for the stage-2 (residual) metric
 LEARN_WEIGHTS = True
