@@ -28,6 +28,7 @@ Naive KNN from notebooks/02_modelo_knn.Rmd ported to PyTorch: all columns, one-h
 | 2026-10-30 | 20261030_knn_vdm_nightband_bag6_cv187.csv | 1b83f98 | 186.78 | 194.96 |
 | 2026-10-30 | 20261030_knn_vdm_resid_bag9_cv185.csv | ac8af8f | 184.64 | **188.04** |
 | 2026-10-30 | 20261030_knn_boost2_k20_bag9_cv183.csv | a251c06 | 182.65 | 192.17 |
+| 2026-10-30 | 20261030_knn_boost2_k20_bag9_final_cv182.csv | 9f9fc11 | 182.46 (3-seed 182.43) | pending (final model) |
 
 Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the same CV folds plus noise of the public subset. If later gaps grow, we are overfitting the dev CV.
 
