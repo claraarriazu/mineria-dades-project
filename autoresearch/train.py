@@ -22,7 +22,7 @@ import prepare
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # ---- config ----
-K = 12
+K = 20
 DROP = ["ANYO", "MES"]                    # constant in train and test
 FORCE_CATEGORICAL = ["CCAA_RESIDENCIA"]   # integer codes, not quantities
 W_NPERNOC = 1.75                          # initial feature multiplier for trip length
