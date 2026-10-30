@@ -79,3 +79,20 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 - **Metric loss on a per-night scale** (loss / nights^0.5): 189.2, worse. Training the metric in euros matches the competition metric.
 - **NOCHES_BANDA**: trip length cut into bands (0, 1, 2, 3, 4–5, 6–7, 8–10, 11–14, 15–21, 22+ nights) and added as a categorical, so VDM gives it a spend profile (checked on 2 seeds: 186.8 vs 187.6 and 187.6 vs 188.4). Why: the target rate = spend / (nights + 10) still depends on length non-linearly (weekend trips vs long summer stays have different daily budgets). The numeric NPERNOC can only say "near / far in nights"; the band profile says "these lengths have similar daily spend".
 - Public LB 194.96 (from 195.42). Dev gained 2.6 € but public only 0.5 €; the public part of test is small and noisy, so we don't read it closely (rule 11).
+
+## Runs 59–62 (no gain): age bands + group size as VDM categoricals (187.1); an expected-rate coordinate added to each VDM block (187.2–193.8); finer night bands, one per night up to 14 (187.2, coarse bands are enough).
+
+---
+## SUMMARY: the final model in one page (for the oral)
+**Dev CV 186.78 € (repeated grouped 5-fold, 3 repeats). Public LB 194.96. Baseline KNN: 369.55.**
+
+1. **Target**: predict the *rate* = spend / (NPERNOC + 10), then multiply back by the trip's (NPERNOC + 10). Trip cost ≈ fixed part + per-night part; the offset 10 encodes "the fixed part ≈ 10 nights' worth". (369.6 → 348 with +1; 211 → 200 when going from +1 to +10.)
+2. **Features**: numerics median-imputed and standardized; counts N_GASTO and N_ACTI; trip-length bands NOCHES_BANDA as an extra categorical.
+3. **Categoricals → VDM (Naive Bayes, Clase 8)**: each level is replaced by P(rate band | level) over 20 quantile bands, with the Laplace correction. Two levels are close if they lead to similar spending; columns unrelated to spending contribute ~0 distance.
+4. **Learned distance (NCA-style)**: one positive weight per original column, learned on the training fold by gradient descent (GPU) on a leave-one-out *soft* KNN loss in euros (exact copies of the query masked). A model is used only to learn the distance; the predictor is still KNN.
+5. **Prediction**: k = 12 nearest trips; Gaussian kernel weights relative to the nearest neighbour (bounded, so duplicates at distance 0 get no special treatment).
+6. **Bagging**: the metric is learned 6 times with different random mini-batches and the 6 KNN predictions are averaged (lower variance).
+
+**Biggest single gains**: unscaled dummies (−60), learned metric (−15), offset 10 (−10), VDM (−9.4), kernel weights (−2.3).
+**Honesty points**: seed noise ±0.5 €, so sub-1 € gains were verified on 2 seeds. One "gain" (random subspace) turned out to be a lucky seed and was reverted. The dev CV is ~6–8 € optimistic vs the public LB because we tuned many knobs on the same folds. **The lockbox (20 % held out, never used) is the honest final check.**
+**Tried and rejected**: Naive Bayes as predictor (265 alone; blend −1.9, within noise, kept off the KNN line on branch autoresearch/nb-test), local linear regression on the neighbours, interactions, LOO target encoding, richer metrics (overfit), Huber loss, group-size target, ordinal ranks, two-stage residual KNN.
