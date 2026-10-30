@@ -167,8 +167,8 @@ def fit_predict(X_train, y_train, X_val):
         d = torch.cdist(B * sw, A * sw)                    # val x train distances
         dist, idx = d.topk(K, dim=1, largest=False)        # k nearest train rows
         # Same Gaussian kernel as in metric learning, restricted to the k nearest.
-        kernel = lambda D, I: (-(D.square() - D[:, :1].square()) / (KERNEL_T * temperature)).exp() * nights[I]
-        w = kernel(dist, idx)   # x nights: longer neighbour trips weigh more (euro least squares)
+        kernel = lambda D, I: (-(D.square() - D[:, :1].square()) / (KERNEL_T * temperature)).exp()
+        w = kernel(dist, idx)
         pred = (w * y[idx]).sum(1) / w.sum(1)
         if RESID_SHRINK:
             # Stage 2: leave-one-out stage-1 prediction for every training trip, then
@@ -182,7 +182,7 @@ def fit_predict(X_train, y_train, X_val):
             wr, tr_ = learn_weights(A, resid, nights, groups, columns, seed + 50, RESID_STEPS)
             swr = wr[groups].sqrt()
             d2, i2 = torch.cdist(B * swr, A * swr).topk(K_RESID, dim=1, largest=False)
-            w2 = (-(d2.square() - d2[:, :1].square()) / (KERNEL_T * tr_)).exp() * nights[i2]
+            w2 = (-(d2.square() - d2[:, :1].square()) / (KERNEL_T * tr_)).exp()
             pred = pred + RESID_SHRINK * (w2 * resid[i2]).sum(1) / w2.sum(1)
         preds.append(pred)
     return torch.stack(preds).mean(0).cpu().numpy() * n_va
