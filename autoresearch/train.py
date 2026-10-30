@@ -63,6 +63,8 @@ def add_features(X):
     for prefix in ["GASTO_", "ACTI_"]:
         cols = [c for c in X.columns if c.startswith(prefix)]
         X["N_" + prefix.rstrip("_")] = (X[cols] == "Sí").sum(1)
+    # Trip length bands as a categorical, so VDM learns a non-linear spend profile by length.
+    X["NOCHES_BANDA"] = pd.cut(X["NPERNOC"], [-1, 0, 1, 2, 3, 5, 7, 10, 14, 21, 10**4]).astype(str)
     return X
 
 
