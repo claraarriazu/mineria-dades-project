@@ -32,6 +32,7 @@ VDM_SCALE = 2.0                           # makes a VDM block comparable to a 0/
 NIGHT_OFFSET = 10.0                       # target = spend / (NPERNOC + offset)
 N_METRICS = 9                             # metrics learned per fit, predictions averaged
 KERNEL_T = 4.0                            # kernel width x training temperature (inf = uniform)
+RESID_SHRINK = 0.3                        # stage-2 residual KNN correction (0 = off)
 LEARN_WEIGHTS = True
 N_STEPS = 800
 LR = 0.04
@@ -164,9 +165,18 @@ def fit_predict(X_train, y_train, X_val):
         d = torch.cdist(B * sw, A * sw)                    # val x train distances
         dist, idx = d.topk(K, dim=1, largest=False)        # k nearest train rows
         # Same Gaussian kernel as in metric learning, restricted to the k nearest.
-        w = (-(dist.square() - dist[:, :1].square()) / (KERNEL_T * temperature)).exp()
-        w = w * nights[idx]   # longer neighbour trips weigh more (euro least squares, p=1)
-        preds.append((w * y[idx]).sum(1) / w.sum(1))
+        kernel = lambda D, I: (-(D.square() - D[:, :1].square()) / (KERNEL_T * temperature)).exp() * nights[I]
+        w = kernel(dist, idx)   # x nights: longer neighbour trips weigh more (euro least squares)
+        pred = (w * y[idx]).sum(1) / w.sum(1)
+        if RESID_SHRINK:
+            # Stage 2: leave-one-out stage-1 prediction for every training trip, then
+            # add a shrunk kernel average of the neighbours' residuals.
+            dtt = torch.cdist(A * sw, A * sw).fill_diagonal_(torch.inf)   # pool is deduplicated
+            dt, it = dtt.topk(K, dim=1, largest=False)
+            wt = kernel(dt, it)
+            resid = y - (wt * y[it]).sum(1) / wt.sum(1)
+            pred = pred + RESID_SHRINK * (w * resid[idx]).sum(1) / w.sum(1)
+        preds.append(pred)
     return torch.stack(preds).mean(0).cpu().numpy() * n_va
 
 
