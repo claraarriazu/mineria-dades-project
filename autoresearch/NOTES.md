@@ -65,3 +65,10 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 - **DAYTRIP flag** (NPERNOC = 0): 191.8, worse. That run still used the subspace masks; adding a column reshuffled them.
 - **Ideas from a Codex brainstorm**: transport-dependent night offset (smaller offset when GASTO_TRANS = No): 189–199, no gain. Cumulative ("ordered") VDM profiles: 196–199, worse than plain profiles. Adaptive per-query kernel width: 189.2, no gain.
 - **Re-checks**: kernel width 3/6 ≈ 4; plateau ≈ 188–189 € (mean over seeds ≈ 188.9).
+
+## Runs 49–54: more plateau checks (all within noise of 188.3, discarded)
+- VDM bands built on **total** spend instead of the per-night rate: 191.4, worse. The rate profile is cleaner because the duration effect is already handled by the target.
+- **Hierarchical smoothing**: shrink each destination province's profile toward its autonomous community's profile instead of uniform (an m-estimate with a smarter prior): 188.5, no gain. The learned metric relies more on country / transport / accommodation than on province.
+- **Two-stage residual KNN** ("boosting with KNNs"): leave-one-out stage-1 residuals of the training trips, then add 0.3 × the kernel average of the neighbours' residuals: 187.8 (−0.5), within seed noise, so not worth the extra code.
+- **Huber loss** for metric learning (δ = 300 / 1000 €): 188.9 / 188.0, no gain.
+- Conclusion: the pure-KNN model sits on a plateau at ≈ 188–189 € dev CV. Further changes move the score by less than the seed noise.
