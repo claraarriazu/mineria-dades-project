@@ -56,3 +56,12 @@ Gap dev → public ≈ 14 €: expected optimism from tuning ~10 knobs on the sa
 - **Re-checks** (all kept at their current value): LR 0.02/0.08 worse than 0.04; batch 256 worse than 128; Laplace 0.5/3 worse than 1; capping extreme neighbour rates at the 99.5 % quantile was worse (190.2), so the extreme trips carry real signal.
 - **VDM_SCALE 3 → 2** (189.3 → 188.3, flat from 1 to 3; small).
 - **Random-subspace bagging** (188.3 → 187.5): each of the 3 bagged metrics is learned on a random 70 % of the columns (NPERNOC always kept), as in random-subspace KNN ensembles (Ho, 1998). Members make more different errors, so their average is better. 50 % of the columns is too few (193.8), and 6 members add nothing over 3.
+
+## Runs 39–48: noise check, and a reverted "gain" (back to 188.32)
+- **Random-subspace bagging was a lucky seed, so we REVERTED it.** Changing only the random seed of the column masks gave 187.5 / 219.4 / 189.5. With 3 members each seeing 70 % of the columns, an unlucky draw removes key columns (destination, transport, accommodation) from a member and ruins it. The 187.49 we kept was selection on noise. **Lesson for the oral:** a CV improvement smaller than the run-to-run noise is not evidence, and randomised components must be checked on several seeds.
+- **Noise floor of the main model**: changing only the metric-learning seed gives 188.3 / 189.3 / 189.0, so ±0.5 €. The program's 0.5 € keep rule is right at the noise floor. From here on, any gain under ~1 € is re-checked on a second seed.
+- **Spend per traveller** (target / MIEMV^γ): 208–214, much worse. GASTOFI_TOTAL doesn't scale with group size, so it probably measures the respondent's own spend.
+- **One-hot dummies added next to the VDM profiles** (exact level match): 190.4 / 191.8, worse.
+- **DAYTRIP flag** (NPERNOC = 0): 191.8, worse. That run still used the subspace masks; adding a column reshuffled them.
+- **Ideas from a Codex brainstorm**: transport-dependent night offset (smaller offset when GASTO_TRANS = No): 189–199, no gain. Cumulative ("ordered") VDM profiles: 196–199, worse than plain profiles. Adaptive per-query kernel width: 189.2, no gain.
+- **Re-checks**: kernel width 3/6 ≈ 4; plateau ≈ 188–189 € (mean over seeds ≈ 188.9).
