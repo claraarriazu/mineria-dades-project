@@ -34,6 +34,7 @@ N_METRICS = 9                             # metrics learned per fit, predictions
 KERNEL_T = 4.0                            # kernel width x training temperature (inf = uniform)
 RESID_SHRINK = 0.5                        # stage-2 residual KNN correction (0 = off)
 K_RESID = 30                              # neighbours used to average stage-2 residuals
+RESID_STEPS = 200                         # steps for the stage-2 (residual) metric
 LEARN_WEIGHTS = True
 N_STEPS = 800
 LR = 0.04
@@ -106,7 +107,7 @@ def build_features(X_train, X_val, rate):
     return to_t(A), to_t(B), torch.tensor(groups[keep], device=DEVICE), columns
 
 
-def learn_weights(A, y, nights, groups, columns, seed=0):
+def learn_weights(A, y, nights, groups, columns, seed=0, steps=None):
     """Learn positive column weights with soft leave-one-out MSE in euros.
 
     Each Adam step samples query rows but compares them with all training trips.
@@ -125,7 +126,7 @@ def learn_weights(A, y, nights, groups, columns, seed=0):
                    * TEMPERATURE_SCALE).clamp_min(1e-3)
     log_weights = initial.log().requires_grad_()
     optimizer = torch.optim.Adam([log_weights], lr=LR)
-    for _ in range(N_STEPS):
+    for _ in range(steps or N_STEPS):
         rows = torch.randint(len(A), (BATCH_SIZE,), generator=generator, device=DEVICE)
         scaled = A * log_weights.exp()[groups].sqrt()
         squared_norm = scaled.square().sum(1)
@@ -176,8 +177,12 @@ def fit_predict(X_train, y_train, X_val):
             dt, it = dtt.topk(K, dim=1, largest=False)
             wt = kernel(dt, it)
             resid = y - (wt * y[it]).sum(1) / wt.sum(1)
-            d2, i2 = d.topk(K_RESID, dim=1, largest=False)   # residuals are noisy: average more
-            w2 = kernel(d2, i2)
+            # Gradient boosting with KNN: stage 2 learns its own metric, aimed at
+            # finding trips that share stage 1's error rather than its spend level.
+            wr, tr_ = learn_weights(A, resid, nights, groups, columns, seed + 50, RESID_STEPS)
+            swr = wr[groups].sqrt()
+            d2, i2 = torch.cdist(B * swr, A * swr).topk(K_RESID, dim=1, largest=False)
+            w2 = (-(d2.square() - d2[:, :1].square()) / (KERNEL_T * tr_)).exp() * nights[i2]
             pred = pred + RESID_SHRINK * (w2 * resid[i2]).sum(1) / w2.sum(1)
         preds.append(pred)
     return torch.stack(preds).mean(0).cpu().numpy() * n_va
