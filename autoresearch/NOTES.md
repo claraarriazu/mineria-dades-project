@@ -162,3 +162,11 @@ Also: rate = y / (nights + 10)^β gave 188.7 at β = 0.8 and 194.1 at β = 1.2, 
 
 ### ⚠️ Public LB went the other way
 a251c06 (dev 182.65, 3-seed mean 182.48) scored **192.17** on the public LB, worse than ac8af8f (dev 184.64 → public 188.04). Dev improved 2.3 € on every seed but public worsened 4.1 €. Possible causes: (1) noise in the small public split, where RMSE is dominated by a handful of very expensive trips; (2) the last three boosting tweaks (stage-2 own metric, shrink 1.0, k = 20) were all tuned on the same dev folds, so part of their gain is CV optimism. We do NOT tune on the public LB (rule 11). **Decision for the humans: run `--lockbox` on both ac8af8f and a251c06 and pick with that.** Suggested Kaggle final selections (2 allowed): one of each, to hedge.
+
+## Runs ~106–108: simplifications after the public-LB warning (prefer fewer tuned knobs)
+- Neutral initial NPERNOC weight (1.0 instead of 1.75): 183.96 (+1.3), so the 1.75 start stays.
+- **Dropped the ×(nights + 10) neighbour weighting** in both stages: seed 0 182.46 vs 182.65, seed 10 181.37 vs 181.25, equal, so we keep the simpler model. Stage 2 already corrects what that weighting did.
+- Dedup of the training pool **must stay**: the stage-2 leave-one-out relies on there being no hidden copies of a trip in the training pool. Otherwise a copy gives a zero residual and stage 2 would learn from a leak.
+
+### Current final model (commit after run ~108; dev CV 182.46)
+1. target rate = spend / (NPERNOC + 10); 2. features: standardized numerics + N_GASTO, N_ACTI + NOCHES_BANDA; categoricals → VDM profiles P(rate band | level) over 20 bands, Laplace 1; 3. training pool deduplicated; 4. **stage 1**: learned per-column metric (NCA-style soft-LOO, 800 steps), k = 20, Gaussian kernel; 5. **stage 2**: leave-one-out stage-1 residuals of the training trips, a *second* learned metric on those residuals (200 steps), add the kernel average of the residuals of the 30 nearest; 6. bagging: 9 seeds, predictions averaged; 7. multiply back by (NPERNOC + 10).
