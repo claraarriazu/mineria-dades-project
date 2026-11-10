@@ -40,6 +40,7 @@ VERSIONS = {
     "9f9fc11": ("7. Model final (simplificat)", 190.61),
 }
 FINAL = "9f9fc11"
+CHOSEN = "ac8af8f"   # model the team presents (best public Kaggle)
 
 
 def git(*args):
@@ -113,8 +114,8 @@ def render_summary(summary):
     best_cv = summary["commit"].iloc[test_mean.argmin()]
 
     def name(c):
-        marks = ("🏆 " if c == best_kaggle else "") + ("✅ " if c == FINAL else "") \
-            + ("📉 " if c == best_cv else "")
+        marks = ("⭐ " if c == CHOSEN else "") + ("🏆 " if c == best_kaggle else "") \
+            + ("✅ " if c == FINAL else "") + ("📉 " if c == best_cv else "")
         return marks + VERSIONS.get(c, ("?", None))[0]
 
     table = pd.DataFrame({
@@ -133,6 +134,8 @@ def render_summary(summary):
     (STATS_DIR / "summary.md").write_text("\n".join([
         "# Comparació de versions del model (€)",
         "",
+        f"- ⭐ **Model triat:** {VERSIONS[CHOSEN][0]} (`{CHOSEN}`), "
+        f"detall a [{CHOSEN}.md]({CHOSEN}.md)",
         f"- 🏆 **Millor Kaggle públic:** {VERSIONS[best_kaggle][0]} (`{best_kaggle}`), "
         f"{kaggle[best_kaggle]:.2f} €",
         f"- ✅ **Model final (actual):** {VERSIONS[FINAL][0]} (`{FINAL}`), "

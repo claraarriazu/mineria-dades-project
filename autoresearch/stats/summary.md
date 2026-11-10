@@ -1,5 +1,6 @@
 # Comparació de versions del model (€)
 
+- ⭐ **Model triat:** 5. + segona etapa (residus) (`ac8af8f`), detall a [ac8af8f.md](ac8af8f.md)
 - 🏆 **Millor Kaggle públic:** 5. + segona etapa (residus) (`ac8af8f`), 188.04 €
 - ✅ **Model final (actual):** 7. Model final (simplificat) (`9f9fc11`), Kaggle 190.61 €
 - 📉 **Millor RMSE test al CV:** 7. Model final (simplificat) (`9f9fc11`), 182.46 €
@@ -8,6 +9,9 @@
 |---|---|---|---|---|---|---|
 | 1. KNN de partida (baseline) | [`5a4c657`](5a4c657.md) | – | 369.55 ± 37.24 | 311.21 ± 8.39 | 311.19 – 438.67 | 43 / 434 / 3484 |
 | 2. VDM + 3 distàncies apreses | [`4dbec06`](4dbec06.md) | 206.47 | 192.34 ± 20.36 | 170.07 ± 4.29 | 149.86 – 227.31 | 47 / 500 / 4459 |
+| 3. + nucli gaussià | [`0f0931d`](0f0931d.md) | 195.42 | 189.34 ± 21.18 | 101.94 ± 5.27 | 153.12 – 227.90 | 44 / 498 / 4261 |
+| 4. + trams de nits | [`1b83f98`](1b83f98.md) | 194.96 | 186.78 ± 21.69 | 102.05 ± 4.89 | 148.88 – 226.51 | 44 / 501 / 4163 |
+| ⭐ 🏆 5. + segona etapa (residus) | [`ac8af8f`](ac8af8f.md) | 188.04 | 184.64 ± 21.29 | 82.89 ± 5.19 | 147.05 – 224.33 | 41 / 504 / 4229 |
 | ✅ 📉 7. Model final (simplificat) | [`9f9fc11`](9f9fc11.md) | 190.61 | 182.46 ± 20.54 | 98.35 ± 4.63 | 141.04 – 213.57 | 44 / 507 / 4272 |
 
 ## Com llegir-ho
