@@ -11,7 +11,7 @@ Usage (from the repo root):
 import pandas as pd
 
 import prepare
-from stats import STATS_DIR, describe, to_markdown
+from stats import FINAL, STATS_DIR, VERSIONS, describe, to_markdown
 
 # file -> (commit, dev CV RMSE, public LB RMSE), copied from NOTES.md -> Kaggle submissions.
 LOG = {
@@ -27,15 +27,19 @@ LOG = {
 
 def main():
     _, y = prepare.load_train()
-    rows = [{"fitxer": "Y real (train.csv)", "commit": "", "CV": "", "Kaggle": "", **describe(y)}]
+    rows = [{"versió": "**Y real (train.csv)**", "fitxer": "", "CV": "", "Kaggle": "",
+             **describe(y)}]
+    best = min((v for v in LOG.values() if v[2] != "–"), key=lambda v: float(v[2]))[0]
     # Chronological order (LOG order), then any file not in the log.
     files = sorted((prepare.ROOT / "submissions").glob("*.csv"),
                    key=lambda f: list(LOG).index(f.name) if f.name in LOG else len(LOG))
     for path in files:
         commit, cv, public = LOG.get(path.name, ("?", "?", "?"))
         p = pd.read_csv(path)[prepare.TARGET]
-        rows.append({"fitxer": path.name, "commit": commit, "CV": cv, "Kaggle": public,
-                     **describe(p)})
+        name = VERSIONS.get(commit, ("KNN k = 6 (no enviat)" if commit == "–" else "?",))[0]
+        marks = ("🏆 " if commit == best else "") + ("✅ " if commit == FINAL else "")
+        rows.append({"versió": f"{marks}{name} (`{commit}`)", "fitxer": path.name, "CV": cv,
+                     "Kaggle": public, **describe(p)})
     table = to_markdown(pd.DataFrame(rows), index=False)
 
     STATS_DIR.mkdir(exist_ok=True)
@@ -44,7 +48,8 @@ def main():
         "",
         "Generat amb `uv run autoresearch/submission_stats.py`, a partir dels CSV de `submissions/`",
         "(prediccions de les 1509 files de `test.csv`). La primera fila és la Y real de `train.csv`.",
-        "CV = RMSE de validació creuada; Kaggle = RMSE públic.",
+        "CV = RMSE de validació creuada; Kaggle = RMSE públic. 🏆 millor Kaggle, ✅ model final.",
+        "Comparació de RMSE train/test de cada versió: [summary.md](summary.md).",
         "",
         table,
         "",

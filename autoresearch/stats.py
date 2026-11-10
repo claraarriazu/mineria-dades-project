@@ -29,6 +29,18 @@ import prepare
 
 STATS_DIR = prepare.ROOT / "autoresearch" / "stats"
 
+# Readable name and public Kaggle RMSE of each version, in chronological order (NOTES.md).
+VERSIONS = {
+    "5a4c657": ("1. KNN de partida (baseline)", None),
+    "4dbec06": ("2. VDM + 3 distàncies apreses", 206.47),
+    "0f0931d": ("3. + nucli gaussià", 195.42),
+    "1b83f98": ("4. + trams de nits", 194.96),
+    "ac8af8f": ("5. + segona etapa (residus)", 188.04),
+    "a251c06": ("6. + distància pròpia a l'etapa 2, k = 20", 192.17),
+    "9f9fc11": ("7. Model final (simplificat)", 190.61),
+}
+FINAL = "9f9fc11"
+
 
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=prepare.ROOT, text=True).strip()
@@ -87,13 +99,65 @@ def update_summary(row):
         summary = summary[summary["commit"] != row["commit"]]
     summary = pd.concat([summary, pd.DataFrame([row])], ignore_index=True)
     summary.to_csv(path, index=False)
+    render_summary(summary)
+
+
+def render_summary(summary):
+    """summary.md: versions in chronological order, with names and markers."""
+    order = list(VERSIONS)
+    summary = summary.iloc[summary["commit"].map(
+        lambda c: order.index(c) if c in order else len(order)).argsort()]
+    kaggle = {c: score for c, (_, score) in VERSIONS.items() if score is not None}
+    best_kaggle = min(kaggle, key=kaggle.get)
+    test_mean = summary["rmse_test"].str.split(" ").str[0].astype(float)
+    best_cv = summary["commit"].iloc[test_mean.argmin()]
+
+    def name(c):
+        marks = ("🏆 " if c == best_kaggle else "") + ("✅ " if c == FINAL else "") \
+            + ("📉 " if c == best_cv else "")
+        return marks + VERSIONS.get(c, ("?", None))[0]
+
+    table = pd.DataFrame({
+        "Versió": summary["commit"].map(name),
+        "Commit": summary["commit"].map(lambda c: f"[`{c}`]({c}.md)"),
+        "Kaggle públic": summary["commit"].map(
+            lambda c: f"{kaggle[c]:.2f}" if c in kaggle else "–"),
+        "RMSE test (CV)": summary["rmse_test"],
+        "RMSE train": summary["rmse_train"],
+        "RMSE test min – max": [f"{a:.2f} – {b:.2f}" for a, b in
+                                zip(summary["rmse_test_min"], summary["rmse_test_max"])],
+        "Predicció test min / mitjana / max": [
+            f"{a:.0f} / {m:.0f} / {b:.0f}" for a, m, b in
+            zip(summary["pred_test_min"], summary["pred_test_mitjana"], summary["pred_test_max"])],
+    })
     (STATS_DIR / "summary.md").write_text("\n".join([
         "# Comparació de versions del model (€)",
         "",
-        "Una fila per versió, generada amb `uv run autoresearch/stats.py --commit <hash>`.",
-        "Detall de cada versió a `<commit>.md`. RMSE = mitjana ± sd sobre els 15 ajustos del CV.",
+        f"- 🏆 **Millor Kaggle públic:** {VERSIONS[best_kaggle][0]} (`{best_kaggle}`), "
+        f"{kaggle[best_kaggle]:.2f} €",
+        f"- ✅ **Model final (actual):** {VERSIONS[FINAL][0]} (`{FINAL}`), "
+        f"Kaggle {kaggle[FINAL]:.2f} €",
+        f"- 📉 **Millor RMSE test al CV:** {VERSIONS.get(best_cv, ('?',))[0]} (`{best_cv}`), "
+        f"{test_mean.min():.2f} €",
         "",
-        to_markdown(summary, index=False),
+        to_markdown(table, index=False),
+        "",
+        "## Com llegir-ho",
+        "",
+        "- Les versions van en ordre cronològic; cada una afegeix una millora a l'anterior.",
+        "- **RMSE test (CV)**: error en euros als viatges que el model no ha vist "
+        "(fold de validació). Mitjana ± sd sobre els 15 ajustos (5 folds × 3 repeticions). "
+        "Més baix és millor.",
+        "- **RMSE train**: error als mateixos viatges amb què s'ha entrenat. "
+        "La diferència amb el test mesura el sobreajust (en un KNN cada viatge és el seu propi veí).",
+        "- **Kaggle públic**: puntuació real al leaderboard. No l'hem fet servir per triar res (regla 11).",
+        "- **Predicció test**: rang i mitjana de les prediccions al `test.csv` de Kaggle. "
+        f"La Y real del train va de 14 a 6058 €, mitjana 509 €.",
+        "- Clica el commit per veure totes les estadístiques (min, Q1, mediana, mitjana, Q3, max, sd).",
+        "- Model 1 (KNN del notebook R) no és aquí perquè no és Python: Kaggle públic 281.75 €.",
+        "",
+        "Generat amb `uv run autoresearch/stats.py --commit <hash>` "
+        "(`--summary` només torna a escriure aquest fitxer).",
         "",
     ]), encoding="utf-8")
 
@@ -101,7 +165,11 @@ def update_summary(row):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--commit", help="score train.py as of this git commit")
+    ap.add_argument("--summary", action="store_true", help="only rewrite summary.md")
     args = ap.parse_args()
+    if args.summary:
+        render_summary(pd.read_csv(STATS_DIR / "summary.csv", dtype={"commit": str}))
+        return
     model, commit = load_model(args.commit)
     fit_predict = model.fit_predict
     torch.manual_seed(prepare.SEED)
@@ -136,7 +204,9 @@ def main():
 
     STATS_DIR.mkdir(exist_ok=True)
     report = "\n".join([
-        f"# Estadístiques del model, versió `{commit}`",
+        f"# {VERSIONS.get(commit, ('Model',))[0]} (`{commit}`): estadístiques",
+        "",
+        "Comparació amb les altres versions: [summary.md](summary.md).",
         "",
         f"Generat amb `uv run autoresearch/stats.py --commit {commit}`.",
         f"CV agrupat {prepare.N_FOLDS}-fold × {prepare.N_REPEATS} repeticions sobre el dev "
