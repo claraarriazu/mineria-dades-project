@@ -271,3 +271,6 @@ Paired against the committed model (pooled 160.56), one block at a time, HGB + X
 | subsample bagging: 5 HGB + XGB fits on random 80%, averaged | +0.19 | +0.73 / −0.25 / +0.09 | [−0.37, +0.79] |
 - Many-level crosses let the boosters overfit small cells; TRIP_REGIME already holds the useful cross signal.
 - Bagging: the audit's ~4 € from averaging fold fits does not carry over to bagging a single fit (boosters already low variance).
+- Extra members at a fixed 10% (audit's proposals, no tuning), paired vs pooled 160.56: KNN (old cache, 183.51 alone)
+  **+0.19** [−0.56, +0.90]; Ridge (audit recipe, 215.24 alone, reproduced) **+1.33** [+0.46, +2.30]. The audit's gains
+  were measured on the older CatBoost pair; the current blend no longer benefits. Both discarded.
