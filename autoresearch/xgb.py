@@ -19,6 +19,7 @@ XGB = dict(objective="reg:gamma", n_estimators=800, learning_rate=0.03, max_dept
            min_child_weight=12, reg_lambda=5.0, subsample=0.7, colsample_bytree=0.6)
 NIGHT_OFFSET = 10.0                                  # target = spend / (NPERNOC + offset)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))     # seed offset, to measure seed noise
+N_BAG = 3                                            # fits with different seeds, averaged (less variance)
 
 
 def fit_predict(X_train, y_train, X_val):
@@ -31,11 +32,14 @@ def fit_predict(X_train, y_train, X_val):
     n_va = val["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
 
     # 3. Boosted trees on the GPU with native categorical splits.
-    model = XGBRegressor(tree_method="hist", enable_categorical=True, device="cuda",
-                         random_state=RS, **XGB)
-    model.fit(train, y_train / n_tr, sample_weight=n_tr**2)
-    model.set_params(device="cpu")                   # predict on CPU: pandas input, no transfer warning
-    return np.maximum(model.predict(val) * n_va, 0)
+    preds = []
+    for b in range(N_BAG):
+        model = XGBRegressor(tree_method="hist", enable_categorical=True, device="cuda",
+                             random_state=RS + 100 * b, **XGB)
+        model.fit(train, y_train / n_tr, sample_weight=n_tr**2)
+        model.set_params(device="cpu")               # predict on CPU: pandas input, no transfer warning
+        preds.append(model.predict(val))
+    return np.maximum(np.mean(preds, axis=0) * n_va, 0)
 
 
 if __name__ == "__main__":
