@@ -275,3 +275,11 @@ Paired against the committed model (pooled 160.56), one block at a time, HGB + X
   **+0.19** [−0.56, +0.90]; Ridge (audit recipe, 215.24 alone, reproduced) **+1.33** [+0.46, +2.30]. The audit's gains
   were measured on the older CatBoost pair; the current blend no longer benefits. Both discarded.
 - **Submission 12** (`20261201_hgb_xgb_cat2_lodging_trip_cv160.csv`, 47f15cb, dev 159.62): **public 192.57** (sub 11: 193.16).
+
+### 17:45 2026-12-01: two-part model for expensive trips (twopart.py), discarded
+- E[y|x] = P(y>T|x)·E[y|x,y>T] + (1−P)·E[y|x,y≤T], T = training-fold q90; HGB classifier + two HGB experts
+  (same recipe as the HGB member). Standalone pooled **181.22**; as a 5th equal member **+0.94**
+  (repeats +1.04 / +1.00 / +0.76, CI [−0.76, +2.63]).
+- Worse on every segment, most where it was aimed: top 10% by spend 430 → 491, long-haul 534 → 633, bottom 90% 90 → 98.
+  The expensive expert sees only ~390 trips per fold, and errors in P mix two very different experts. A single
+  booster that sees all rows splits on the same signals with more data. Kept as a documented negative result.
