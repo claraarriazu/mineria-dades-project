@@ -321,3 +321,19 @@ oof_cache.recipe now includes TREES_SEED. lightgbm 4.7.0 / catboost 1.2.10 via `
 Harness (seed 0): 159.62 -> **158.66** (std 17.40). CatBoost caches: Tweedie 165.00, RMSE 164.43.
 Submission file: submissions/20261202_lgbm_xgb_cat2_tw15_cv159.csv (1509 rows, IDs match, no NaN/negatives;
 vs sub 12: corr 0.9995, rms diff 15.6 EUR). Not uploaded yet.
+
+## 21:40 2026-12-01: member tuning exhausted; blend stretch adopted
+
+Paired vs new base (LightGBM blend, pooled 159.51; delta, r0/r1/r2, CI):
+lgbm leaves7 +0.10 | leaves31 +0.46 | min_child 10 +0.10 | Tweedie 1.3 +0.12 | Tweedie 1.8 +0.10 |
+lgbm slow +0.10 | extra_trees +1.13 | xgb Tweedie 1.5 +0.01 | xgb Tweedie 1.9 +0.23. None kept: members are tuned out.
+
+Calibration of the blend (OOF): slope of y on the plain average = 1.032-1.041 (intercept ~-10) in all repeats;
+deciles 0-7 unbiased, decile 9 under-predicted by 54 EUR (mean pred 1668, mean y 1723). Averaging regularized
+models shrinks expensive trips toward the mean. Fix: multiply the blend by one constant.
+- Cross-fitted (factor fitted on 4/5 of groups, applied to the rest): scale -0.70, linear a+bp -0.72, hinge -0.57.
+- Factor through origin: 1.0250 seed 0, 1.0240 seed 1. Seed-0 factor on seed-1 OOF: -0.94 (-0.85/-0.73/-1.24).
+- Grid on seed 1: 1.01 -0.62, 1.02 -0.92, 1.03 -0.88, 1.04 -0.52, 1.05 +0.16 (flat 1.02-1.03).
+Chose STRETCH = 1.02 (conservative: submission models train on 25% more rows, so may shrink less).
+Harness 158.66 -> 157.82 (optimistic: factor chosen on the same dev OOF; honest estimate ~-0.7).
+Submission file: submissions/20261202_lgbm_xgb_cat2_tw15_stretch_cv158.csv (= sub-13 file x 1.02). Not uploaded.

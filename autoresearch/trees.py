@@ -18,6 +18,7 @@ from prepare import SEED, evaluate
 
 NIGHT_OFFSET, NIGHT_POWER = 5.0, 0.5          # target = spend / sqrt(NPERNOC + 5): per-night cost falls on long trips
 CACHED = ["cat", "cat_rmse"]                  # CatBoost Tweedie and squared loss (cat.py), slow: cached OOF
+STRETCH = 1.02   # the plain average is shrunk to the mean: OOF slope of y on it is 1.025 (seed 0) / 1.024 (seed 1)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))   # seed offset, to measure seed noise
 
 
@@ -73,8 +74,9 @@ def fit_predict(X_train, y_train, X_val):
 
 
 def blend(members):
-    """Plain average of all members: no tuned weights (fitted weights were unstable across repeats)."""
-    return np.maximum(np.mean(members, axis=0), 0)
+    """Plain average of all members (fitted weights were unstable across repeats), stretched by STRETCH:
+    averaging regularized models pulls expensive trips toward the mean (top decile under-predicted by ~54 EUR)."""
+    return np.maximum(STRETCH * np.mean(members, axis=0), 0)
 
 
 def fit_members(X_train, y_train, X_val):
