@@ -274,3 +274,4 @@ Paired against the committed model (pooled 160.56), one block at a time, HGB + X
 - Extra members at a fixed 10% (audit's proposals, no tuning), paired vs pooled 160.56: KNN (old cache, 183.51 alone)
   **+0.19** [−0.56, +0.90]; Ridge (audit recipe, 215.24 alone, reproduced) **+1.33** [+0.46, +2.30]. The audit's gains
   were measured on the older CatBoost pair; the current blend no longer benefits. Both discarded.
+- **Submission 12** (`20261201_hgb_xgb_cat2_lodging_trip_cv160.csv`, 47f15cb, dev 159.62): **public 192.57** (sub 11: 193.16).
