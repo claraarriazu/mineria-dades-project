@@ -212,3 +212,21 @@ XGB depth 3 / 6, min_child_weight, subsample, colsample_bynode, more rounds; Cat
 Gamma models predict ~1.5% low on average; a rescale would gain only ~0.4 €, skipped.
 - **Submission 9** (`20261201_trees_xgb_cat_knn_cv163.csv`, commit f58bbed, dev 163.48): **public 188.57**
   (submission 8: 192.29; best ever ac8af8f: 188.04). Public moved the same way as dev this time.
+
+### Afternoon 2026-12-01: simplify, re-derive inherited choices, cache guard
+- **Dropped KNN** from the blend (163.48 → 163.39, equal; user's rule: drop a component that costs < 0.5 €).
+- **Equal average** of members instead of hand weights: a fitted non-negative stack had unstable weights across repeats
+  (HGB 0.03 → 0.21), the plain mean won (→ 162.60) and has no tuned numbers.
+- **No signal left in the columns**: a model trained on the blend's OOF residuals has R² −0.05/−0.15 and makes RMSE worse,
+  overall and on the top 5%. 6 feature ideas (counts, cost interactions, dropping demographics, PROVDEST target
+  encoding shrunk to region, …) failed on XGBoost/CatBoost standalone CV. The expensive-trip errors are not explained by
+  the survey columns.
+- **Duration scale re-derived** (the +10 offset and the linear per-night target came from KNN tuning; Gemini's audit
+  flagged it): spend per night falls on long trips, and test has 83/110/174-night trips (train max 93). XGBoost:
+  (n+10)¹ 171.13 · (n+5)^0.5 169.53 · (n+5)^0.65 168.68 · (n+5)^0.8 170.59. Chose **sqrt(n+5)**: round and explainable
+  ("spend grows like the square root of trip length, other things equal") rather than the tuned 0.65.
+  CatBoost Tweedie 169.12 → 167.63, CatBoost RMSE 172.23 → 165.60. XGBoost Tweedie 1.7 instead of gamma.
+  RF (raw euros, 200 RMSE) then only hurt: dropped. **Final dev CV 162.30** (HGB + XGB + 2 CatBoosts, equal mean).
+- **Cache guard** (f542f8b): cached OOF files carry a fingerprint of the code that built them; a stale recipe is refused.
+- **Submission 10** (`20261201_hgb_xgb_cat2_sqrtnights_cv162.csv`, 565474a): **public 192.42** (sub 9: 188.57).
+  174-night test trip 2,067 → 1,514 €. Public moved against dev again; with ~450 public rows one 3,000 € miss is ±51 €.
