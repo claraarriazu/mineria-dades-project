@@ -3,9 +3,8 @@ Usage: uv run --extra xgboost --with catboost autoresearch/submit_blend.py <name
 Author: Claude
 Date: 2026-12-01
 
-Fits every component on the full train.csv and predicts test.csv:
-the two CatBoost members of cat.py, then trees.fit_predict, which averages its trees
-with those predictions exactly as it averages the cached out-of-fold CatBoosts in CV.
+Fits every member on the full train.csv and predicts test.csv, then averages them with
+trees.blend, the same function CV uses. No out-of-fold cache is read, so it runs on a clean checkout.
 """
 
 import sys
@@ -13,7 +12,6 @@ import sys
 import cat
 import prepare
 import trees
-from oof_cache import fold_key, load
 
 
 def main():
@@ -27,10 +25,8 @@ def main():
     cat.CAT["loss_function"] = "RMSE"
     p_cat_rmse = prepare._check(cat.fit_predict(X, y, Xt), len(Xt))
 
-    # 3. Trees + blend: trees.fit_predict looks up the CatBoost predictions by row positions.
-    load("cat")[fold_key(Xt.index)] = p_cat
-    load("cat_rmse")[fold_key(Xt.index)] = p_cat_rmse
-    p = prepare._check(trees.fit_predict(X, y, Xt), len(Xt))
+    # 3. HGB + XGBoost, then the plain average of all four members.
+    p = prepare._check(trees.blend(trees.fit_members(X, y, Xt) + [p_cat, p_cat_rmse]), len(Xt))
 
     # 4. Checks from AGENTS.md, then write ID,GASTOFI_TOTAL.
     assert len(p) == 1509 and (p >= 0).all(), "expected 1509 nonnegative predictions"

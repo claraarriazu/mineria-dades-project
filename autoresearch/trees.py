@@ -42,7 +42,18 @@ def fold_features(X_train, X_val):
 
 
 def fit_predict(X_train, y_train, X_val):
-    """PRE: one fold of raw rows and euro targets. POST: nonnegative euro predictions."""
+    """CV entry point: fitted HGB + XGBoost, plus the cached out-of-fold CatBoosts for this fold."""
+    cached = [load(name)[fold_key(X_val.index)] for name in CACHED]
+    return blend(fit_members(X_train, y_train, X_val) + cached)
+
+
+def blend(members):
+    """Plain average of all members: no tuned weights (fitted weights were unstable across repeats)."""
+    return np.maximum(np.mean(members, axis=0), 0)
+
+
+def fit_members(X_train, y_train, X_val):
+    """PRE: one fold of raw rows and euro targets. POST: [HGB, XGBoost] euro predictions for X_val."""
     # 1. Fold-level features: categories learned on the training rows only.
     train, val = fold_features(X_train, X_val)
 
@@ -55,11 +66,7 @@ def fit_predict(X_train, y_train, X_val):
 
     # 3. XGBoost (xgb.py; imported here because xgb.py reuses fold_features from this file).
     import xgb
-    p_xgb = xgb.fit_predict(X_train, y_train, X_val)
-
-    # 4. Plain average of all members: no tuned weights (fitted weights were unstable across repeats).
-    members = [p_hgb, p_xgb] + [load(name)[fold_key(X_val.index)] for name in CACHED]
-    return np.maximum(np.mean(members, axis=0), 0)
+    return [p_hgb, xgb.fit_predict(X_train, y_train, X_val)]
 
 
 if __name__ == "__main__":
