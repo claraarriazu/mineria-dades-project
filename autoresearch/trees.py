@@ -43,7 +43,9 @@ def fit_predict(X_train, y_train, X_val):
     # 2. Gradient boosting on the raw euro target (squared loss = the metric).
     hgb = HistGradientBoostingRegressor(categorical_features="from_dtype", early_stopping=False,
                                         random_state=RS, **HGB)
-    p_hgb = hgb.fit(train, y_train).predict(val)
+    # Target = spend per (nights + 10); weight (nights + 10)^2 keeps the loss in squared euros.
+    n_tr, n_va = train["NPERNOC"].to_numpy(float) + 10, val["NPERNOC"].to_numpy(float) + 10
+    p_hgb = hgb.fit(train, y_train / n_tr, sample_weight=n_tr**2).predict(val) * n_va
 
     # 3. Random Forest on one-hot categories.
     oh_tr = pd.get_dummies(train, dummy_na=True)
