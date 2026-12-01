@@ -11,6 +11,7 @@ blended with 15% Random Forest. One focused change per experiment; see the
 import os
 
 import numpy as np
+import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from oof_cache import fold_key, load
@@ -29,10 +30,22 @@ def night_scale(X):
     return (X["NPERNOC"].to_numpy(float) + NIGHT_OFFSET) ** NIGHT_POWER
 
 
+NON_MARKET = {"Viviendas de familiares, amigos o empresa cedidas gratuitamente", "Vivienda en propiedad",
+              "Otros alojamientos no de mercado", "Viviendas de uso compartido (multipropiedad)",
+              "Viviendas intercambiadas"}   # INE: lodging not bought on the market
+
+
+def lodging_regime(X):
+    """Market/non-market lodging x lodging-spend answer x lodging-in-package answer, as one category.
+    Flags trips whose lodging type and lodging spend disagree (e.g. a hotel with no lodging spend)."""
+    market = np.where(X["ALOJAPRIN"].isin(NON_MARKET), "nonmarket", "market")
+    return pd.Series(market, index=X.index) + "|" + X["GASTO_ALOJA"].fillna("NA") + "|" + X["PAQ_ALOJA"].fillna("NA")
+
+
 def fold_features(X_train, X_val):
     """PRE: raw frames share a schema. POST: categorical dtypes learned on training rows only."""
-    train = X_train.drop(columns=["ANYO", "MES"])
-    val = X_val.drop(columns=["ANYO", "MES"])
+    train = X_train.drop(columns=["ANYO", "MES"]).assign(LODGING_REGIME=lodging_regime(X_train))
+    val = X_val.drop(columns=["ANYO", "MES"]).assign(LODGING_REGIME=lodging_regime(X_val))
     categorical = train.select_dtypes(exclude="number").columns
     for column in categorical.union(["CCAA_RESIDENCIA"]):
         train[column] = train[column].astype("category")

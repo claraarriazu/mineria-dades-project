@@ -230,3 +230,16 @@ Gamma models predict ~1.5% low on average; a rescale would gain only ~0.4 €, s
 - **Cache guard** (f542f8b): cached OOF files carry a fingerprint of the code that built them; a stale recipe is refused.
 - **Submission 10** (`20261201_hgb_xgb_cat2_sqrtnights_cv162.csv`, 565474a): **public 192.42** (sub 9: 188.57).
   174-night test trip 2,067 → 1,514 €. Public moved against dev again; with ~450 public rows one 3,000 € miss is ±51 €.
+
+### 16:00 2026-12-01: experiment audit → lodging-regime feature, paired evaluation
+- Read `EXPERIMENT_AUDIT.md` (analysis/experiment-audit branch). Adopted: score candidates **paired** against a frozen
+  baseline with **pooled** euro RMSE per repeat + group bootstrap (the harness mean-of-folds 162.30 = pooled 163.45).
+- **LODGING_REGIME** (in `trees.fold_features`, all 4 members): market/non-market lodging (INE) × GASTO_ALOJA × PAQ_ALOJA.
+  Motivation from the audit's residuals, chosen before testing: trips whose lodging type and lodging spend disagree
+  are 4.5% of dev trips but 21% of squared error.
+  Harness dev CV 162.30 → **161.35**; pooled dev 163.45 → **162.39** (repeats −1.83 / −0.89 / −0.46, group-bootstrap 95% CI [−2.36, +0.18]).
+  Standalone: Cat Tweedie 167.63 → 166.50, Cat RMSE 165.60 → 164.43 (mean of folds).
+  Subgroups: nonmarket+lodging spend 302.5 → 295.5, market+no spend+package 345.2 → 342.4; market+spend+package 323 → 337 (n=35).
+- `submit_blend.py` no longer writes test predictions into the CV cache: members go straight to `trees.blend`,
+  the same average CV uses, so a clean checkout can build the submission. Cache fingerprint now covers `lodging_regime`.
+- Built `submissions/20261201_hgb_xgb_cat2_lodging_cv161.csv` (not uploaded); vs submission 10: corr 0.9993, mean |diff| 10 €.

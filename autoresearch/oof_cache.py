@@ -37,8 +37,9 @@ def recipe(name):
     parts = [name, source]
     if "from trees import" in source:
         import trees
-        parts += [inspect.getsource(trees.fold_features), inspect.getsource(trees.night_scale),
-                  repr((trees.NIGHT_OFFSET, trees.NIGHT_POWER))]
+        parts += [inspect.getsource(trees.fold_features), inspect.getsource(trees.lodging_regime),
+                  inspect.getsource(trees.night_scale),
+                  repr((trees.NIGHT_OFFSET, trees.NIGHT_POWER, sorted(trees.NON_MARKET)))]
     return hashlib.sha1("\n".join(parts).encode()).hexdigest()
 
 
