@@ -13,7 +13,7 @@ import numpy as np
 from xgboost import XGBRegressor
 
 from prepare import SEED, evaluate
-from trees import fold_features, night_scale
+from trees import booster_features, night_scale
 
 XGB = dict(objective="reg:tweedie", tweedie_variance_power=1.7, n_estimators=800, learning_rate=0.03,
            max_depth=4,
@@ -25,7 +25,7 @@ N_BAG = 3                                            # fits with different seeds
 def fit_predict(X_train, y_train, X_val):
     """PRE: one fold of raw rows and euro targets. POST: nonnegative euro predictions."""
     # 1. Fold-level features: categories learned on the training rows only.
-    train, val = fold_features(X_train, X_val)
+    train, val = booster_features(X_train, X_val)
 
     # 2. Target = spend / night_scale (trees.py); weight night_scale^2 puts the loss on the euro scale.
     n_tr, n_va = night_scale(train), night_scale(val)

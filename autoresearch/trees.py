@@ -54,6 +54,21 @@ def fold_features(X_train, X_val):
     return train, val
 
 
+def trip_regime(X):
+    """Destination region x main transport x package: separates long-haul flights and package tours."""
+    return X["PAISDEST"].fillna("NA") + "|" + X["TRANSPRIN"].fillna("NA") + "|" + X["PAQUETE"].fillna("NA")
+
+
+def booster_features(X_train, X_val):
+    """fold_features + TRIP_REGIME, for HGB and XGBoost only. CatBoost builds category combinations
+    itself and got worse with it (Tweedie 166.50 -> 168.20); HGB/XGB gain on long-haul trips."""
+    train, val = fold_features(X_train, X_val)
+    train["TRIP_REGIME"] = trip_regime(X_train).astype("category")
+    known = trip_regime(X_val).where(lambda s: s.isin(train["TRIP_REGIME"].cat.categories))
+    val["TRIP_REGIME"] = known.astype(train["TRIP_REGIME"].dtype)
+    return train, val
+
+
 def fit_predict(X_train, y_train, X_val):
     """CV entry point: fitted HGB + XGBoost, plus the cached out-of-fold CatBoosts for this fold."""
     cached = [load(name)[fold_key(X_val.index)] for name in CACHED]
@@ -67,8 +82,8 @@ def blend(members):
 
 def fit_members(X_train, y_train, X_val):
     """PRE: one fold of raw rows and euro targets. POST: [HGB, XGBoost] euro predictions for X_val."""
-    # 1. Fold-level features: categories learned on the training rows only.
-    train, val = fold_features(X_train, X_val)
+    # 1. Fold-level features (+ TRIP_REGIME): categories learned on the training rows only.
+    train, val = booster_features(X_train, X_val)
 
     # 2. Gradient boosting with gamma loss (log link) on the spend rate.
     hgb = HistGradientBoostingRegressor(categorical_features="from_dtype", early_stopping=False,

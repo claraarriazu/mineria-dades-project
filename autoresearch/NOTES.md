@@ -244,3 +244,16 @@ Gamma models predict ~1.5% low on average; a rescale would gain only ~0.4 €, s
   the same average CV uses, so a clean checkout can build the submission. Cache fingerprint now covers `lodging_regime`.
 - Built `submissions/20261201_hgb_xgb_cat2_lodging_cv161.csv` (not uploaded); vs submission 10: corr 0.9993, mean |diff| 10 €.
 - **Submission 11** (`20261201_hgb_xgb_cat2_lodging_cv161.csv`, bab744a, dev 161.35): **public 193.16** (sub 10: 192.42). +0.7 €, inside public noise (sd of a model difference on ~450 rows ≈ 7.6 €). Choice stays on dev evidence (rule 11).
+
+### 16:25 2026-12-01: expensive trips: diagnosis and TRIP_REGIME
+- Diagnosis (pooled OOF, 162.39): top 10% of spend = 73% of squared error, 60 worst trips = 50%. The model ranks them
+  (AUC 0.99 for y > 1,500 €) and is calibrated by predicted decile except the top one (1,657 vs 1,726 €).
+  Long-haul (África/América/Resto del mundo, 149 dev trips, 3%) ≈ 36% of SSE, RMSE 553, under-predicted by 105 €.
+  Floor: long-haul flights with identical PAISDEST/ALOJAPRIN/PAQUETE/nights band/MIEMV still vary by sd ≈ 492 €
+  (in-sample, optimistic): the survey has no country, fare or hotel class.
+- Squared loss for HGB + XGB (instead of gamma / Tweedie): 162.39 → 162.49, repeats mixed. Discarded.
+- TRIP_REGIME = PAISDEST × TRANSPRIN × PAQUETE for all members: 161.22 (−1.17, repeats −2.39/+0.60/−1.72), both
+  CatBoosts worse alone (Tweedie 168.20, RMSE 165.04). **HGB + XGB only** (CatBoost builds combinations itself):
+  pooled **160.56** (−1.83; repeats −2.62/−0.97/−1.89; group-bootstrap 95% CI [−3.46, −0.36]); harness dev CV
+  161.35 → **159.62**. Long-haul RMSE improves (553 → 539 in the all-member run). Note: chosen after one look at the
+  all-member result, so the CI is slightly optimistic.
