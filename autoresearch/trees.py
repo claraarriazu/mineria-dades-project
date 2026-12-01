@@ -25,7 +25,7 @@ RF = dict(n_estimators=240, max_depth=20, max_features=0.5, min_samples_leaf=4, 
 W_RF = 0.15
 W_XGB = 0.3                                   # weight of xgb.py's XGBoost inside the tree blend
 NIGHT_OFFSET = 10.0                           # target = spend / (NPERNOC + offset), as in train.py
-W_KNN = 0.35                                  # weight of the cached two-stage KNN (train.py)
+W_KNN = 0.25                                  # weight of the cached two-stage KNN (train.py)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))   # seed offset, to measure seed noise
 
 
