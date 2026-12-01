@@ -283,3 +283,41 @@ Paired against the committed model (pooled 160.56), one block at a time, HGB + X
 - Worse on every segment, most where it was aimed: top 10% by spend 430 → 491, long-haul 534 → 633, bottom 90% 90 → 98.
   The expensive expert sees only ~390 trips per fold, and errors in P mix two very different experts. A single
   booster that sees all rows splits on the same signals with more data. Kept as a documented negative result.
+
+### 18:20 2026-12-01: overnight queue: re-tune members, new families (paired vs pooled 160.56)
+Members alone (pooled): HGB 174.74 · XGB 173.36 · Cat Tweedie 167.67 · Cat RMSE 165.39.
+| change | blend Δ | repeats | 95% CI | member alone |
+|---|---|---|---|---|
+| CatBoost 3-seed bagging (both) | +0.38 | — | [−0.11, +0.88] | Tw 165.45, RMSE 164.00 (mean of folds) |
+| HGB max_leaf_nodes 15 | +0.31 | +0.39 / −0.14 / +0.69 | [−0.48, +1.10] | 174.41 |
+| HGB lr 0.04, 1600 iter | +0.03 | — | [−0.47, +0.50] | 174.58 |
+| XGB depth 5 | +0.52 | +0.37 / +0.62 / +0.56 | [−0.19, +1.23] | 173.33 |
+| **XGB lr 0.015, 1600 trees** | **−0.36** | −0.57 / −0.43 / −0.07 | [−0.61, −0.14] | 171.88 |
+| LightGBM (lgbm.py) as 5th member | +0.03 | — | [−1.05, +1.02] | **167.98** |
+| LightGBM instead of HGB | −0.29 | +0.01 / −0.35 / −0.54 | [−1.65, +1.00] | |
+| **Cat Tweedie power 1.5** | **−0.44** | +0.35 / −0.89 / −0.79 | [−1.21, +0.34] | 166.29 |
+| Cat depth 8 | +2.06 | +2.00 / +1.73 / +2.45 | [+0.51, +3.80] | 175.41 |
+- Combination (chosen after seeing the above): LightGBM instead of HGB + XGB slow + Cat Tweedie 1.5:
+  **−1.05** (−0.27 / −1.61 / −1.29), CI [−2.72, +0.57]; keeping HGB: −0.80 (−0.21 / −1.30 / −0.88).
+  Seed-1 confirmation (all members refit with TREES_SEED=1, caches rebuilt) decides.
+- Blend seed noise ≈ ±0.4 € (CatBoost bagging changed the blend by +0.38 although both members improved alone).
+- Gap found: oof_cache.recipe() does not include TREES_SEED, so a seed-1 run would reuse seed-0 CatBoost caches.
+
+## 20:40 2026-12-01: new blend adopted (submission 13 candidate)
+
+Seed-1 confirmation of the overnight combo (caches rebuilt with TREES_SEED=1, paired vs current model at seed 1):
+
+| candidate | pooled A -> B | delta | r0 / r1 / r2 | 95% CI |
+|---|---|---|---|---|
+| LightGBM for HGB + XGB slow + Cat Tweedie 1.5 | 160.84 -> 160.12 | -0.72 | -0.05 / -1.19 / -0.93 | [-2.30, +0.91] |
+| same, keeping HGB | 160.84 -> 160.59 | -0.25 | +0.59 / -0.85 / -0.51 | [-0.91, +0.34] |
+
+Full candidate improved every repeat on both seeds (seed 0: -1.05, -0.27/-1.61/-1.29) -> adopted.
+"Keeping HGB" fails on seed 1 (r0 worse) -> rejected. CIs cross zero: gain is small, honest size ~0.7-1 EUR.
+
+Changes: trees.fit_members = [lgbm.py, xgb.py]; xgb.py n_estimators 1600, lr 0.015; cat.py Tweedie variance
+power 1.5 (cat_rmse unchanged, RMSE loss). HGB settings moved to twopart.py (only user).
+oof_cache.recipe now includes TREES_SEED. lightgbm 4.7.0 / catboost 1.2.10 via `uv run --with`.
+Harness (seed 0): 159.62 -> **158.66** (std 17.40). CatBoost caches: Tweedie 165.00, RMSE 164.43.
+Submission file: submissions/20261202_lgbm_xgb_cat2_tw15_cv159.csv (1509 rows, IDs match, no NaN/negatives;
+vs sub 12: corr 0.9995, rms diff 15.6 EUR). Not uploaded yet.

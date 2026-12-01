@@ -15,7 +15,7 @@ from xgboost import XGBRegressor
 from prepare import SEED, evaluate
 from trees import booster_features, night_scale
 
-XGB = dict(objective="reg:tweedie", tweedie_variance_power=1.7, n_estimators=800, learning_rate=0.03,
+XGB = dict(objective="reg:tweedie", tweedie_variance_power=1.7, n_estimators=1600, learning_rate=0.015,
            max_depth=4,
            min_child_weight=12, reg_lambda=5.0, subsample=0.7, colsample_bytree=0.6)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))     # seed offset, to measure seed noise

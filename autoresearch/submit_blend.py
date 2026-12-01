@@ -1,5 +1,5 @@
-"""Purpose: write the Kaggle submission for the trees.py blend (HGB + XGBoost + 2 CatBoosts).
-Usage: uv run --extra xgboost --with catboost autoresearch/submit_blend.py <name>   (writes submissions/<name>.csv; never uploads)
+"""Purpose: write the Kaggle submission for the trees.py blend (LightGBM + XGBoost + 2 CatBoosts).
+Usage: uv run --extra xgboost --with catboost --with lightgbm autoresearch/submit_blend.py <name>   (writes submissions/<name>.csv; never uploads)
 Author: Claude
 Date: 2026-12-01
 
@@ -25,7 +25,7 @@ def main():
     cat.CAT["loss_function"] = "RMSE"
     p_cat_rmse = prepare._check(cat.fit_predict(X, y, Xt), len(Xt))
 
-    # 3. HGB + XGBoost, then the plain average of all four members.
+    # 3. LightGBM + XGBoost, then the plain average of all four members.
     p = prepare._check(trees.blend(trees.fit_members(X, y, Xt) + [p_cat, p_cat_rmse]), len(Xt))
 
     # 4. Checks from AGENTS.md, then write ID,GASTOFI_TOTAL.

@@ -17,8 +17,10 @@ import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 
 from prepare import SEED, evaluate
-from trees import HGB, booster_features, night_scale
+from trees import booster_features, night_scale
 
+HGB = dict(loss="gamma", learning_rate=0.08, max_iter=800, max_leaf_nodes=7, min_samples_leaf=10,
+           l2_regularization=1.0, max_features=0.6)   # the HGB member trees.py used until 2026-12-01
 Q_EXPENSIVE = 0.90                                   # T = this quantile of the training-fold spend
 CLF = dict(learning_rate=0.05, max_iter=300, max_leaf_nodes=7, min_samples_leaf=20, l2_regularization=1.0)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))
@@ -26,7 +28,7 @@ RS = SEED + int(os.environ.get("TREES_SEED", 0))
 
 def expert(train, y, mask, val):
     """PRE: mask selects the expert's training rows. POST: its euro predictions for every val row.
-    Same recipe as the HGB member of trees.py: gamma loss on spend / night_scale, weight night_scale^2."""
+    Same recipe as trees.py's former HGB member: gamma loss on spend / night_scale, weight night_scale^2."""
     s_tr, s_va = night_scale(train), night_scale(val)
     model = HistGradientBoostingRegressor(categorical_features="from_dtype", early_stopping=False,
                                           random_state=RS, **HGB)

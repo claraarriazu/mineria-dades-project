@@ -1,5 +1,5 @@
 """Purpose: cache out-of-fold predictions of a slow model for blending experiments.
-Usage: uv run --extra xgboost --with catboost autoresearch/oof_cache.py {knn,cat,cat_rmse}   (writes autoresearch/cache/<name>.npz)
+Usage: uv run --extra xgboost --with catboost --with lightgbm autoresearch/oof_cache.py {knn,cat,cat_rmse}   (writes autoresearch/cache/<name>.npz)
 Author: Claude
 Date: 2026-12-01
 
@@ -12,6 +12,7 @@ file whose fingerprint differs from the current code, so CV never scores a stale
 
 import hashlib
 import inspect
+import os
 import sys
 from functools import cache
 from pathlib import Path
@@ -31,10 +32,10 @@ def fold_key(index):
 
 def recipe(name):
     """Fingerprint of everything the cached model's predictions depend on: its cache name
-    (loss variant), its module source and, if it uses them, trees.py's shared feature step
+    (loss variant), its module source, the TREES_SEED offset and, if it uses them, trees.py's shared feature step
     and duration scale (source and current constants)."""
     source = (Path(__file__).resolve().parent / f"{MODELS[name]}.py").read_text(encoding="utf-8")
-    parts = [name, source]
+    parts = [name, source, os.environ.get("TREES_SEED", "0")]   # seed offset changes the predictions
     if "from trees import" in source:
         import trees
         parts += [inspect.getsource(trees.fold_features), inspect.getsource(trees.lodging_regime),

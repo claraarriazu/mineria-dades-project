@@ -1,5 +1,5 @@
-"""Purpose: single-file experiment loop for the tree-ensemble model (HGB + XGBoost + 2 CatBoosts).
-Usage: uv run autoresearch/trees.py   (prints val_rmse from prepare.evaluate)
+"""Purpose: single-file experiment loop for the tree-ensemble model (LightGBM + XGBoost + 2 CatBoosts).
+Usage: uv run --extra xgboost --with catboost --with lightgbm autoresearch/trees.py   (prints val_rmse from prepare.evaluate)
 Author: Claude
 Date: 2026-12-01
 
@@ -12,13 +12,10 @@ import os
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingRegressor
 
 from oof_cache import fold_key, load
 from prepare import SEED, evaluate
 
-HGB = dict(loss="gamma", learning_rate=0.08, max_iter=800, max_leaf_nodes=7, min_samples_leaf=10,
-           l2_regularization=1.0, max_features=0.6)
 NIGHT_OFFSET, NIGHT_POWER = 5.0, 0.5          # target = spend / sqrt(NPERNOC + 5): per-night cost falls on long trips
 CACHED = ["cat", "cat_rmse"]                  # CatBoost Tweedie and squared loss (cat.py), slow: cached OOF
 RS = SEED + int(os.environ.get("TREES_SEED", 0))   # seed offset, to measure seed noise
@@ -60,8 +57,8 @@ def trip_regime(X):
 
 
 def booster_features(X_train, X_val):
-    """fold_features + TRIP_REGIME, for HGB and XGBoost only. CatBoost builds category combinations
-    itself and got worse with it (Tweedie 166.50 -> 168.20); HGB/XGB gain on long-haul trips."""
+    """fold_features + TRIP_REGIME, for the LightGBM and XGBoost members only. CatBoost builds category combinations
+    itself and got worse with it (Tweedie 166.50 -> 168.20); HGB/XGB gained on long-haul trips."""
     train, val = fold_features(X_train, X_val)
     train["TRIP_REGIME"] = trip_regime(X_train).astype("category")
     known = trip_regime(X_val).where(lambda s: s.isin(train["TRIP_REGIME"].cat.categories))
@@ -70,7 +67,7 @@ def booster_features(X_train, X_val):
 
 
 def fit_predict(X_train, y_train, X_val):
-    """CV entry point: fitted HGB + XGBoost, plus the cached out-of-fold CatBoosts for this fold."""
+    """CV entry point: fitted LightGBM + XGBoost, plus the cached out-of-fold CatBoosts for this fold."""
     cached = [load(name)[fold_key(X_val.index)] for name in CACHED]
     return blend(fit_members(X_train, y_train, X_val) + cached)
 
@@ -81,20 +78,12 @@ def blend(members):
 
 
 def fit_members(X_train, y_train, X_val):
-    """PRE: one fold of raw rows and euro targets. POST: [HGB, XGBoost] euro predictions for X_val."""
-    # 1. Fold-level features (+ TRIP_REGIME): categories learned on the training rows only.
-    train, val = booster_features(X_train, X_val)
-
-    # 2. Gradient boosting with gamma loss (log link) on the spend rate.
-    hgb = HistGradientBoostingRegressor(categorical_features="from_dtype", early_stopping=False,
-                                        random_state=RS, **HGB)
-    # Target = spend / night_scale; weight night_scale^2 puts the loss back on the euro scale.
-    n_tr, n_va = night_scale(train), night_scale(val)
-    p_hgb = hgb.fit(train, y_train / n_tr, sample_weight=n_tr**2).predict(val) * n_va
-
-    # 3. XGBoost (xgb.py; imported here because xgb.py reuses fold_features from this file).
+    """PRE: one fold of raw rows and euro targets. POST: [LightGBM, XGBoost] euro predictions for X_val.
+    Both use booster_features and the spend / night_scale target (lgbm.py, xgb.py). LightGBM replaced
+    HistGradientBoosting on 2026-12-01 (blend pooled -1.05 seed 0, -0.72 seed 1, all repeats better)."""
+    import lgbm   # imported here: lgbm.py and xgb.py reuse booster_features from this file
     import xgb
-    return [p_hgb, xgb.fit_predict(X_train, y_train, X_val)]
+    return [lgbm.fit_predict(X_train, y_train, X_val), xgb.fit_predict(X_train, y_train, X_val)]
 
 
 if __name__ == "__main__":

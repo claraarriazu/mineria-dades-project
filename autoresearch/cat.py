@@ -3,8 +3,8 @@ Usage: uv run --with catboost autoresearch/cat.py   (prints val_rmse from prepar
 Author: Claude
 Date: 2026-12-01
 
-Same target as trees.py / xgb.py (spend rate, weight (nights + offset)^2). CatBoost has no
-gamma loss, so Tweedie with variance power close to 2 plays that role. Categories use
+Same target as trees.py / xgb.py (spend rate, weight (nights + offset)^2). Tweedie loss
+(variance power 1.5: beat 1.9 in the 2026-12-01 overnight run). Categories use
 CatBoost's ordered target statistics, which are computed inside each training fold.
 """
 
@@ -16,7 +16,7 @@ from catboost import CatBoostRegressor
 from prepare import SEED, evaluate
 from trees import fold_features, night_scale
 
-CAT = dict(loss_function="Tweedie:variance_power=1.9", iterations=1500, learning_rate=0.05,
+CAT = dict(loss_function="Tweedie:variance_power=1.5", iterations=1500, learning_rate=0.05,
            depth=6, l2_leaf_reg=3.0)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))     # seed offset, to measure seed noise
 
