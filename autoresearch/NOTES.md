@@ -343,3 +343,11 @@ Submission file: submissions/20261202_lgbm_xgb_cat2_tw15_stretch_cv158.csv (= su
 Paired vs base (pooled 159.51; delta, r0/r1/r2), both CatBoost caches rebuilt per variant:
 power 0.4 +2.37 (+1.35/+2.97/+2.80) | power 0.6 +0.65 (+0.25/+1.92/-0.24) | offset 3 -0.29 (-1.45/+1.24/-0.68) |
 offset 10 +2.03. sqrt(NPERNOC + 5) stays; offset 3 is mixed across repeats (noise).
+
+## 23:45 2026-12-01: extra 5th members, none kept
+
+Paired vs base (both blends x STRETCH 1.02, pooled 158.52; delta, r0/r1/r2 | member alone):
+CatBoost RMSE on raw euros (no night scale) +0.54 (+0.70/+0.55/+0.38) | 172.11;
+CatBoost Tweedie depth 4 +0.08 | 167.09; CatBoost RMSE depth 8 +0.55 | 167.97; LightGBM gamma +0.24 | 167.49.
+Conclusion for the day: member settings, night scale and extra members are all exhausted; the 4-member
+blend x 1.02 (dev CV 157.82) is the model. Remaining error is mostly the within-cell spread (~492 EUR sd).
