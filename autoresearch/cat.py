@@ -14,11 +14,10 @@ import numpy as np
 from catboost import CatBoostRegressor
 
 from prepare import SEED, evaluate
-from trees import fold_features
+from trees import fold_features, night_scale
 
 CAT = dict(loss_function="Tweedie:variance_power=1.9", iterations=1500, learning_rate=0.05,
            depth=6, l2_leaf_reg=3.0)
-NIGHT_OFFSET = 10.0                                  # target = spend / (NPERNOC + offset)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))     # seed offset, to measure seed noise
 
 
@@ -32,8 +31,7 @@ def fit_predict(X_train, y_train, X_val):
             frame[column] = frame[column].astype(object).fillna("NA").astype(str)
 
     # 2. Target = spend per (nights + offset); weight (nights + offset)^2 puts the loss on the euro scale.
-    n_tr = train["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
-    n_va = val["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
+    n_tr, n_va = night_scale(train), night_scale(val)
 
     # 3. Boosted oblivious trees with ordered target statistics for the categories.
     model = CatBoostRegressor(random_seed=RS, thread_count=4, verbose=0, allow_writing_files=False, **CAT)

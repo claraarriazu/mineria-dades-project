@@ -20,9 +20,15 @@ from prepare import SEED, evaluate
 HGB = dict(loss="gamma", learning_rate=0.08, max_iter=800, max_leaf_nodes=7, min_samples_leaf=10,
            l2_regularization=1.0, max_features=0.6)
 RF = dict(n_estimators=240, max_depth=20, max_features=0.5, min_samples_leaf=4, n_jobs=4)
-NIGHT_OFFSET = 10.0                           # target = spend / (NPERNOC + offset), as in train.py
+NIGHT_OFFSET, NIGHT_POWER = 10.0, 1.0         # target = spend / (NPERNOC + offset) ** power
 CACHED = ["cat", "cat_rmse"]                  # CatBoost Tweedie and squared loss (cat.py), slow: cached OOF
 RS = SEED + int(os.environ.get("TREES_SEED", 0))   # seed offset, to measure seed noise
+
+
+def night_scale(X):
+    """Duration scale s(n) = (n + offset)^power: models predict spend / s and multiply back by s.
+    Weight s^2 keeps their loss on the squared-euro scale of the metric."""
+    return (X["NPERNOC"].to_numpy(float) + NIGHT_OFFSET) ** NIGHT_POWER
 
 
 def fold_features(X_train, X_val):
@@ -46,8 +52,7 @@ def fit_predict(X_train, y_train, X_val):
     hgb = HistGradientBoostingRegressor(categorical_features="from_dtype", early_stopping=False,
                                         random_state=RS, **HGB)
     # Target = spend per (nights + offset); weight (nights + offset)^2 puts the loss back on the euro scale.
-    n_tr = train["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
-    n_va = val["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
+    n_tr, n_va = night_scale(train), night_scale(val)
     p_hgb = hgb.fit(train, y_train / n_tr, sample_weight=n_tr**2).predict(val) * n_va
 
     # 3. Random Forest on one-hot categories.

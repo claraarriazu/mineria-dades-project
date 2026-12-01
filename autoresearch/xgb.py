@@ -13,11 +13,10 @@ import numpy as np
 from xgboost import XGBRegressor
 
 from prepare import SEED, evaluate
-from trees import fold_features
+from trees import fold_features, night_scale
 
 XGB = dict(objective="reg:gamma", n_estimators=800, learning_rate=0.03, max_depth=4,
            min_child_weight=12, reg_lambda=5.0, subsample=0.7, colsample_bytree=0.6)
-NIGHT_OFFSET = 10.0                                  # target = spend / (NPERNOC + offset)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))     # seed offset, to measure seed noise
 N_BAG = 3                                            # fits with different seeds, averaged (less variance)
 
@@ -28,8 +27,7 @@ def fit_predict(X_train, y_train, X_val):
     train, val = fold_features(X_train, X_val)
 
     # 2. Target = spend per (nights + offset); weight (nights + offset)^2 puts the loss on the euro scale.
-    n_tr = train["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
-    n_va = val["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
+    n_tr, n_va = night_scale(train), night_scale(val)
 
     # 3. Boosted trees on the GPU with native categorical splits.
     preds = []
