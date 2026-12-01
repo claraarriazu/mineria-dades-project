@@ -210,3 +210,5 @@ Tried without gain: RF on the rate target (worse), forest weight 0 / 0.3, night 
 count features N_GASTO / N_ACTI (worse), ExtraTrees instead of RF (equal), HGB lr / leaves / min leaf / l2 / max_features variants,
 XGB depth 3 / 6, min_child_weight, subsample, colsample_bynode, more rounds; CatBoost on GPU (broken: RMSE 723).
 Gamma models predict ~1.5% low on average; a rescale would gain only ~0.4 €, skipped.
+- **Submission 9** (`20261201_trees_xgb_cat_knn_cv163.csv`, commit f58bbed, dev 163.48): **public 188.57**
+  (submission 8: 192.29; best ever ac8af8f: 188.04). Public moved the same way as dev this time.
