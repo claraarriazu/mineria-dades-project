@@ -10,6 +10,7 @@ the cached predictions are true out-of-fold predictions for the same folds.
 
 import hashlib
 import sys
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -25,8 +26,9 @@ def fold_key(index):
     return hashlib.sha1(np.asarray(index, dtype=np.int64).tobytes()).hexdigest()
 
 
+@cache
 def load(name):
-    """POST: {fold_key: euro predictions} for every dev fold."""
+    """POST: {fold_key: euro predictions} for every dev fold (loaded once, then shared)."""
     path = CACHE / f"{name}.npz"
     assert path.exists(), f"missing {path}; run oof_cache.py {name} first"
     return dict(np.load(path))
