@@ -189,3 +189,24 @@ a251c06 (dev 182.65, 3-seed mean 182.48) scored **192.17** on the public LB, wor
 - Duplicates ruled out: in ungrouped CV every model predicts rows with an exact copy in train almost perfectly
   (KNN 36, blend 28, XGB 23 RMSE), so copies don't favour KNN on the public split.
 - Conclusion: choose by dev CV + lockbox, not by the public LB (rule 11). The lockbox is now spent.
+
+## 2026-12-01: tree-ensemble loop (trees.py, xgb.py, cat.py) — log in trees-results.tsv
+Scored as the mean over 3 model seeds of the usual repeated grouped CV (seed noise ≈ ±0.3–0.5 €). Keep rule: ≥ 0.5 €.
+
+| step | dev CV (3-seed mean) | why it helps |
+|---|---|---|
+| refine.py winner: HGB (squared loss, euros) + 15% RF | 175.55 | starting point (175.25 was its luckiest seed) |
+| HGB on spend/(nights+10), weight (nights+10)² | 173.99 | same idea as the KNN: fixed cost (≈10 nights of transport) + cost per night; the weight keeps the loss in squared euros, so the metric is unchanged |
+| + 35% two-stage KNN (out-of-fold cache) | 170.92 | KNN and trees make different errors; averaging cancels part of them |
+| HGB loss poisson | 170.16 | log link: features act multiplicatively on the rate (e.g. abroad × hotel) |
+| HGB loss gamma | 167.71 | gamma assumes error ∝ level, which fits spending (an expensive trip has larger absolute errors) |
+| + 30% XGBoost (xgb.py) inside the tree blend | 166.78 | a second booster with different splits/sampling |
+| KNN weight 0.35 → 0.25 | 166.17 | with more tree diversity the KNN is needed less |
+| + 30% CatBoost (cat.py, cached) | 163.48 | ordered target statistics for categories, symmetric trees: the most different booster |
+
+Standalone models (same rate target): XGBoost gamma, depth 4, colsample 0.6: **171.13** (was 178.77 with squared loss on euros);
+CatBoost Tweedie 1.9: **169.12** (seed 0, untuned).
+Tried without gain: RF on the rate target (worse), forest weight 0 / 0.3, night offset 5 / 20, HGB seed bagging (−0.27),
+count features N_GASTO / N_ACTI (worse), ExtraTrees instead of RF (equal), HGB lr / leaves / min leaf / l2 / max_features variants,
+XGB depth 3 / 6, min_child_weight, subsample, colsample_bynode, more rounds; CatBoost on GPU (broken: RMSE 723).
+Gamma models predict ~1.5% low on average; a rescale would gain only ~0.4 €, skipped.
