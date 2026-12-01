@@ -15,7 +15,7 @@ from xgboost import XGBRegressor
 from prepare import SEED, evaluate
 from trees import fold_features
 
-XGB = dict(objective="reg:gamma", n_estimators=800, learning_rate=0.03, max_depth=5,
+XGB = dict(objective="reg:gamma", n_estimators=800, learning_rate=0.03, max_depth=4,
            min_child_weight=12, reg_lambda=5.0, subsample=0.7, colsample_bytree=1.0)
 NIGHT_OFFSET = 10.0                                  # target = spend / (NPERNOC + offset)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))     # seed offset, to measure seed noise
