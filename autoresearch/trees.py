@@ -23,6 +23,7 @@ HGB = dict(loss="gamma", learning_rate=0.08, max_iter=800, max_leaf_nodes=7, min
            l2_regularization=1.0, max_features=0.6)
 RF = dict(n_estimators=240, max_depth=20, max_features=0.5, min_samples_leaf=4, n_jobs=4)
 W_RF = 0.15
+W_XGB = 0.3                                   # weight of xgb.py's XGBoost inside the tree blend
 NIGHT_OFFSET = 10.0                           # target = spend / (NPERNOC + offset), as in train.py
 W_KNN = 0.35                                  # weight of the cached two-stage KNN (train.py)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))   # seed offset, to measure seed noise
@@ -58,8 +59,12 @@ def fit_predict(X_train, y_train, X_val):
     oh_va = pd.get_dummies(val, dummy_na=True).reindex(columns=oh_tr.columns, fill_value=False)
     p_rf = RandomForestRegressor(random_state=RS, **RF).fit(oh_tr, y_train).predict(oh_va)
 
-    # 4. Fixed-weight blend of trees, then of trees with the KNN out-of-fold prediction.
-    p_trees = (1 - W_RF) * p_hgb + W_RF * p_rf
+    # 4. XGBoost (xgb.py; imported here because xgb.py reuses fold_features from this file).
+    import xgb
+    p_xgb = xgb.fit_predict(X_train, y_train, X_val)
+
+    # 5. Fixed-weight blend of trees, then of trees with the KNN out-of-fold prediction.
+    p_trees = (1 - W_RF - W_XGB) * p_hgb + W_RF * p_rf + W_XGB * p_xgb
     p_knn = KNN[fold_key(X_val.index)]
     return np.maximum((1 - W_KNN) * p_trees + W_KNN * p_knn, 0)
 
