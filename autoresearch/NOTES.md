@@ -257,3 +257,17 @@ Gamma models predict ~1.5% low on average; a rescale would gain only ~0.4 €, s
   pooled **160.56** (−1.83; repeats −2.62/−0.97/−1.89; group-bootstrap 95% CI [−3.46, −0.36]); harness dev CV
   161.35 → **159.62**. Long-haul RMSE improves (553 → 539 in the all-member run). Note: chosen after one look at the
   all-member result, so the CI is slightly optimistic.
+
+### 17:00 2026-12-01: more crosses for HGB + XGB, subsample bagging (all discarded)
+Paired against the committed model (pooled 160.56), one block at a time, HGB + XGB only (`booster_features`):
+| block | pooled Δ | repeats | 95% CI |
+|---|---|---|---|
+| ALOJA_DEST = ALOJAPRIN × PAISDEST | +0.92 | +1.13 / +0.58 / +1.03 | [−0.72, +2.70] |
+| DEST_NIGHTS = PAISDEST × TRANSPRIN × nights band | +1.17 | — | [−0.73, +3.13] |
+| TIPO_DEST = TIPOVIAJ × PAISDEST | +0.25 | — | [−0.60, +1.08] |
+| GASTO_PAT = pattern of the 7 GASTO_* flags | +2.02 | +2.85 / +1.13 / +2.07 | [+0.25, +4.00] |
+| PAQ_DETAIL = PAQUETE × PAQ_* | +0.11 | +0.64 / −0.24 / −0.07 | [−0.46, +0.75] |
+| PARTY = the 6 VIAJA_* flags | +0.48 | +1.13 / −0.40 / +0.72 | [−0.07, +1.09] |
+| subsample bagging: 5 HGB + XGB fits on random 80%, averaged | +0.19 | +0.73 / −0.25 / +0.09 | [−0.37, +0.79] |
+- Many-level crosses let the boosters overfit small cells; TRIP_REGIME already holds the useful cross signal.
+- Bagging: the audit's ~4 € from averaging fold fits does not carry over to bagging a single fit (boosters already low variance).
