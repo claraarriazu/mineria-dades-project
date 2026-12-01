@@ -1,14 +1,17 @@
 """Purpose: cache out-of-fold predictions of a slow model for blending experiments.
-Usage: uv run [--with catboost] autoresearch/oof_cache.py {knn,cat}   (writes autoresearch/cache/<name>.npz)
+Usage: uv run --extra xgboost --with catboost autoresearch/oof_cache.py {knn,cat,cat_rmse}   (writes autoresearch/cache/<name>.npz)
 Author: Claude
 Date: 2026-12-01
 
 Each entry is keyed by the validation row positions of one dev fold, so trees.py
 can look it up inside fit_predict. Fold assignment comes from prepare.py, so
 the cached predictions are true out-of-fold predictions for the same folds.
+Each file also stores a fingerprint of the code that produced it; load() refuses a
+file whose fingerprint differs from the current code, so CV never scores a stale recipe.
 """
 
 import hashlib
+import inspect
 import sys
 from functools import cache
 from pathlib import Path
@@ -26,12 +29,28 @@ def fold_key(index):
     return hashlib.sha1(np.asarray(index, dtype=np.int64).tobytes()).hexdigest()
 
 
+def recipe(name):
+    """Fingerprint of everything the cached model's predictions depend on: its cache name
+    (loss variant), its module source and, if it uses them, trees.py's shared feature step
+    and duration scale (source and current constants)."""
+    source = (Path(__file__).resolve().parent / f"{MODELS[name]}.py").read_text(encoding="utf-8")
+    parts = [name, source]
+    if "from trees import" in source:
+        import trees
+        parts += [inspect.getsource(trees.fold_features), inspect.getsource(trees.night_scale),
+                  repr((trees.NIGHT_OFFSET, trees.NIGHT_POWER))]
+    return hashlib.sha1("\n".join(parts).encode()).hexdigest()
+
+
 @cache
 def load(name):
-    """POST: {fold_key: euro predictions} for every dev fold (loaded once, then shared)."""
+    """POST: {fold_key: euro predictions} for every dev fold, built by the current code."""
     path = CACHE / f"{name}.npz"
     assert path.exists(), f"missing {path}; run oof_cache.py {name} first"
-    return dict(np.load(path))
+    preds = dict(np.load(path))
+    stored = str(preds.pop("__recipe__", "none"))
+    assert stored == recipe(name), f"{path} was built by different code; rerun oof_cache.py {name}"
+    return preds
 
 
 def main():
@@ -58,7 +77,7 @@ def main():
 
     # 3. Save and report the same score evaluate() would print.
     CACHE.mkdir(exist_ok=True)
-    np.savez(CACHE / f"{name}.npz", **out)
+    np.savez(CACHE / f"{name}.npz", __recipe__=recipe(name), **out)
     print(f"val_rmse: {np.mean(scores):.2f}")
 
 
