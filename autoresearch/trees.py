@@ -8,33 +8,47 @@ blended with 15% Random Forest. One focused change per experiment; see
 autoresearch/trees-notes.md for what was tried and why.
 """
 
+import os
+
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 
-from boosting import fold_features
 from prepare import SEED, evaluate
 
 HGB = dict(learning_rate=0.08, max_iter=800, max_leaf_nodes=7, min_samples_leaf=10,
            l2_regularization=1.0, max_features=0.6)
 RF = dict(n_estimators=240, max_depth=20, max_features=0.5, min_samples_leaf=4, n_jobs=4)
 W_RF = 0.15
+RS = SEED + int(os.environ.get("TREES_SEED", 0))   # seed offset, to measure seed noise
+
+
+def fold_features(X_train, X_val):
+    """PRE: raw frames share a schema. POST: categorical dtypes learned on training rows only."""
+    train = X_train.drop(columns=["ANYO", "MES"])
+    val = X_val.drop(columns=["ANYO", "MES"])
+    categorical = train.select_dtypes(exclude="number").columns
+    for column in categorical.union(["CCAA_RESIDENCIA"]):
+        train[column] = train[column].astype("category")
+        known = val[column].where(val[column].isin(train[column].cat.categories))
+        val[column] = known.astype(train[column].dtype)
+    return train, val
 
 
 def fit_predict(X_train, y_train, X_val):
     """PRE: one fold of raw rows and euro targets. POST: nonnegative euro predictions."""
     # 1. Fold-level features: categories learned on the training rows only.
-    train, val = fold_features(X_train, X_val, add_counts=False)
+    train, val = fold_features(X_train, X_val)
 
     # 2. Gradient boosting on the raw euro target (squared loss = the metric).
     hgb = HistGradientBoostingRegressor(categorical_features="from_dtype", early_stopping=False,
-                                        random_state=SEED, **HGB)
+                                        random_state=RS, **HGB)
     p_hgb = hgb.fit(train, y_train).predict(val)
 
     # 3. Random Forest on one-hot categories.
     oh_tr = pd.get_dummies(train, dummy_na=True)
     oh_va = pd.get_dummies(val, dummy_na=True).reindex(columns=oh_tr.columns, fill_value=False)
-    p_rf = RandomForestRegressor(random_state=SEED, **RF).fit(oh_tr, y_train).predict(oh_va)
+    p_rf = RandomForestRegressor(random_state=RS, **RF).fit(oh_tr, y_train).predict(oh_va)
 
     # 4. Fixed-weight blend.
     return np.maximum((1 - W_RF) * p_hgb + W_RF * p_rf, 0)
