@@ -1,5 +1,5 @@
 """Purpose: cache out-of-fold predictions of a slow model for blending experiments.
-Usage: uv run autoresearch/oof_cache.py knn   (writes autoresearch/cache/knn.npz)
+Usage: uv run [--with catboost] autoresearch/oof_cache.py {knn,cat}   (writes autoresearch/cache/<name>.npz)
 Author: Claude
 Date: 2026-12-01
 
@@ -17,6 +17,7 @@ import numpy as np
 import prepare
 
 CACHE = Path(__file__).resolve().parent / "cache"
+MODELS = {"knn": "train", "cat": "cat"}   # cache name -> module with fit_predict (slow models)
 
 
 def fold_key(index):
@@ -34,9 +35,10 @@ def load(name):
 def main():
     # 1. Pick the model whose predictions we cache.
     name = sys.argv[1]
-    assert name == "knn", "only the KNN model is cached"
+    assert name in MODELS, f"choose one of {sorted(MODELS)}"
+    import importlib
     import torch
-    import train
+    model = importlib.import_module(MODELS[name])
     torch.manual_seed(prepare.SEED)
 
     # 2. Replay prepare.evaluate's folds and store every validation prediction.
@@ -45,7 +47,7 @@ def main():
     out, scores = {}, []
     for r in range(prepare.N_REPEATS):
         for tr, va in prepare._folds(gd, r):
-            p = prepare._check(train.fit_predict(Xd.iloc[tr], yd[tr], Xd.iloc[va]), len(va))
+            p = prepare._check(model.fit_predict(Xd.iloc[tr], yd[tr], Xd.iloc[va]), len(va))
             out[fold_key(va)] = p
             scores.append(prepare.rmse(yd[va], p))
             print(f"fold {len(scores)}: {scores[-1]:.2f}", flush=True)
