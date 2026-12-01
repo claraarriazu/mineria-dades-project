@@ -110,3 +110,16 @@ There is also a broken control: LEARN_WEIGHTS=False returns a missing temperatur
 Finally, stats.py labels the model chosen for presentation as the best public-Kaggle version, while its generated summary says public scores played no role in selection. NOTES.md records a dev-plus-lockbox decision. These artifacts disagree about the selection rationale. Reconcile the dated decision with the team before the oral presentation, and keep subsequent model selection tied to development evidence.
 
 **Priority after this pass.** Freeze and compare the old and new Cat predictions in the actual blend first. Use the fixed Ridge contribution as a low-cost comparison. Spend KNN engineering time on aligning the optimization and prediction kernels only if the existing KNN still improves that blend. No subsequent live-run result is assumed here.
+
+### A narrower feature experiment justified by the residuals
+
+The 215 trips where lodging type and reported lodging spend diverge deserve a dedicated check. On the equal archived Cat pair, they represent **4.46% of development trips and 21.0% of squared error**. Metrics below pool held-out predictions across repeats and use actual minus predicted spend for the bias.
+
+| Lodging type and spend response | Trips | RMSE | Mean signed error | Share of all squared error |
+|---|---:|---:|---:|---:|
+| Market accommodation, no lodging spend | 120 | €376.3 | +€14.2 | 12.5% |
+| Nonmarket accommodation, lodging spend reported | 95 | €349.5 | −€10.1 | 8.5% |
+
+After excluding América, África, Resto del mundo and affirmative package transport, **116** such trips still account for **6.32%** of total squared error. The high loss extends beyond the long-haul cases highlighted in the earlier reports. The small signed errors suggest limited benefit from shifting either whole subgroup up or down. As a focused trial, cross lodging type with spending flag and package inclusion, preserve the original answers, and compare the full blend with and without that single feature block. Record subgroup SSE as well as overall euro RMSE. These categories describe legitimate survey answers; preserve the observations.
+
+Across the Cat pair, **59 of 4,489 development groups account for half the squared error**, and ten account for 26.42%. For future candidate comparisons, report which groups dominate the *change* in squared error as well as the absolute error. Those quantities answer different questions. Retain all groups and their original row weights in the primary score.
