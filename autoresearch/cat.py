@@ -30,7 +30,7 @@ def fit_predict(X_train, y_train, X_val):
         for column in cats:
             frame[column] = frame[column].astype(object).fillna("NA").astype(str)
 
-    # 2. Target = spend per (nights + offset); weight (nights + offset)^2 puts the loss on the euro scale.
+    # 2. Target = spend / night_scale (trees.py); weight night_scale^2 puts the loss on the euro scale.
     n_tr, n_va = night_scale(train), night_scale(val)
 
     # 3. Boosted oblivious trees with ordered target statistics for the categories.

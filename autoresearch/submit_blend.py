@@ -1,4 +1,4 @@
-"""Purpose: write the Kaggle submission for the trees.py blend (HGB + RF + XGBoost + 2 CatBoosts).
+"""Purpose: write the Kaggle submission for the trees.py blend (HGB + XGBoost + 2 CatBoosts).
 Usage: uv run --extra xgboost --with catboost autoresearch/submit_blend.py <name>   (writes submissions/<name>.csv; never uploads)
 Author: Claude
 Date: 2026-12-01
