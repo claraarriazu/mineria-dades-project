@@ -23,6 +23,7 @@ HGB = dict(loss="gamma", learning_rate=0.08, max_iter=800, max_leaf_nodes=7, min
            l2_regularization=1.0, max_features=0.6)
 RF = dict(n_estimators=240, max_depth=20, max_features=0.5, min_samples_leaf=4, n_jobs=4)
 W_RF = 0.15
+NIGHT_OFFSET = 10.0                           # target = spend / (NPERNOC + offset), as in train.py
 W_KNN = 0.35                                  # weight of the cached two-stage KNN (train.py)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))   # seed offset, to measure seed noise
 
@@ -44,11 +45,12 @@ def fit_predict(X_train, y_train, X_val):
     # 1. Fold-level features: categories learned on the training rows only.
     train, val = fold_features(X_train, X_val)
 
-    # 2. Gradient boosting on the raw euro target (squared loss = the metric).
+    # 2. Gradient boosting with gamma loss (log link) on the spend rate.
     hgb = HistGradientBoostingRegressor(categorical_features="from_dtype", early_stopping=False,
                                         random_state=RS, **HGB)
-    # Target = spend per (nights + 10); weight (nights + 10)^2 keeps the loss in squared euros.
-    n_tr, n_va = train["NPERNOC"].to_numpy(float) + 10, val["NPERNOC"].to_numpy(float) + 10
+    # Target = spend per (nights + offset); weight (nights + offset)^2 puts the loss back on the euro scale.
+    n_tr = train["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
+    n_va = val["NPERNOC"].to_numpy(float) + NIGHT_OFFSET
     p_hgb = hgb.fit(train, y_train / n_tr, sample_weight=n_tr**2).predict(val) * n_va
 
     # 3. Random Forest on one-hot categories.
