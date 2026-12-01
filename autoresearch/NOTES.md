@@ -337,3 +337,9 @@ models shrinks expensive trips toward the mean. Fix: multiply the blend by one c
 Chose STRETCH = 1.02 (conservative: submission models train on 25% more rows, so may shrink less).
 Harness 158.66 -> 157.82 (optimistic: factor chosen on the same dev OOF; honest estimate ~-0.7).
 Submission file: submissions/20261202_lgbm_xgb_cat2_tw15_stretch_cv158.csv (= sub-13 file x 1.02). Not uploaded.
+
+## 23:05 2026-12-01: night scale retuned for the new blend: unchanged
+
+Paired vs base (pooled 159.51; delta, r0/r1/r2), both CatBoost caches rebuilt per variant:
+power 0.4 +2.37 (+1.35/+2.97/+2.80) | power 0.6 +0.65 (+0.25/+1.92/-0.24) | offset 3 -0.29 (-1.45/+1.24/-0.68) |
+offset 10 +2.03. sqrt(NPERNOC + 5) stays; offset 3 is mixed across repeats (noise).
