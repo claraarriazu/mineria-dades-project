@@ -17,14 +17,13 @@ from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegresso
 from oof_cache import fold_key, load
 from prepare import SEED, evaluate
 
-KNN = load("knn")
-
 HGB = dict(loss="gamma", learning_rate=0.08, max_iter=800, max_leaf_nodes=7, min_samples_leaf=10,
            l2_regularization=1.0, max_features=0.6)
 RF = dict(n_estimators=240, max_depth=20, max_features=0.5, min_samples_leaf=4, n_jobs=4)
 W_RF = 0.15
 W_XGB = 0.3                                   # weight of xgb.py's XGBoost inside the tree blend
 NIGHT_OFFSET = 10.0                           # target = spend / (NPERNOC + offset), as in train.py
+W_CAT = 0.3                                   # weight of the cached CatBoost (cat.py)
 W_KNN = 0.25                                  # weight of the cached two-stage KNN (train.py)
 RS = SEED + int(os.environ.get("TREES_SEED", 0))   # seed offset, to measure seed noise
 
@@ -63,10 +62,11 @@ def fit_predict(X_train, y_train, X_val):
     import xgb
     p_xgb = xgb.fit_predict(X_train, y_train, X_val)
 
-    # 5. Fixed-weight blend of trees, then of trees with the KNN out-of-fold prediction.
+    # 5. Fixed-weight blend of trees, then with the cached out-of-fold CatBoost and KNN (slow models).
     p_trees = (1 - W_RF - W_XGB) * p_hgb + W_RF * p_rf + W_XGB * p_xgb
-    p_knn = KNN[fold_key(X_val.index)]
-    return np.maximum((1 - W_KNN) * p_trees + W_KNN * p_knn, 0)
+    key = fold_key(X_val.index)
+    p_cat, p_knn = load("cat")[key], load("knn")[key]
+    return np.maximum((1 - W_CAT - W_KNN) * p_trees + W_CAT * p_cat + W_KNN * p_knn, 0)
 
 
 if __name__ == "__main__":
