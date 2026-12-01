@@ -1,11 +1,11 @@
-"""Purpose: write the Kaggle submission for the trees.py blend (HGB + RF + XGBoost + CatBoost).
+"""Purpose: write the Kaggle submission for the trees.py blend (HGB + RF + XGBoost + 2 CatBoosts).
 Usage: uv run --extra xgboost --with catboost autoresearch/submit_blend.py <name>   (writes submissions/<name>.csv; never uploads)
 Author: Claude
 Date: 2026-12-01
 
 Fits every component on the full train.csv and predicts test.csv:
-CatBoost of cat.py, then trees.fit_predict, which blends its trees with that
-prediction exactly as it blends the cached out-of-fold CatBoost in CV.
+the two CatBoost members of cat.py, then trees.fit_predict, which averages its trees
+with those predictions exactly as it averages the cached out-of-fold CatBoosts in CV.
 """
 
 import sys
@@ -22,11 +22,14 @@ def main():
     X, y = prepare.load_train()
     ids, Xt = prepare.load_test()
 
-    # 2. CatBoost component, fitted on all of train.csv.
+    # 2. CatBoost members (Tweedie, then squared loss as in oof_cache.py), fitted on all of train.csv.
     p_cat = prepare._check(cat.fit_predict(X, y, Xt), len(Xt))
+    cat.CAT["loss_function"] = "RMSE"
+    p_cat_rmse = prepare._check(cat.fit_predict(X, y, Xt), len(Xt))
 
-    # 3. Trees + blend: trees.fit_predict looks up the CatBoost prediction by row positions.
+    # 3. Trees + blend: trees.fit_predict looks up the CatBoost predictions by row positions.
     load("cat")[fold_key(Xt.index)] = p_cat
+    load("cat_rmse")[fold_key(Xt.index)] = p_cat_rmse
     p = prepare._check(trees.fit_predict(X, y, Xt), len(Xt))
 
     # 4. Checks from AGENTS.md, then write ID,GASTOFI_TOTAL.

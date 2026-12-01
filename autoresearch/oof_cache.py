@@ -18,7 +18,7 @@ import numpy as np
 import prepare
 
 CACHE = Path(__file__).resolve().parent / "cache"
-MODELS = {"knn": "train", "cat": "cat"}   # cache name -> module with fit_predict (slow models)
+MODELS = {"knn": "train", "cat": "cat", "cat_rmse": "cat"}   # cache name -> module with fit_predict (slow models)
 
 
 def fold_key(index):
@@ -41,6 +41,8 @@ def main():
     import importlib
     import torch
     model = importlib.import_module(MODELS[name])
+    if name == "cat_rmse":                                  # squared-loss CatBoost variant
+        model.CAT["loss_function"] = "RMSE"
     torch.manual_seed(prepare.SEED)
 
     # 2. Replay prepare.evaluate's folds and store every validation prediction.
