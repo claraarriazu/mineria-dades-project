@@ -19,7 +19,7 @@ from prepare import SEED, evaluate
 
 KNN = load("knn")
 
-HGB = dict(loss="poisson", learning_rate=0.08, max_iter=800, max_leaf_nodes=7, min_samples_leaf=10,
+HGB = dict(loss="gamma", learning_rate=0.08, max_iter=800, max_leaf_nodes=7, min_samples_leaf=10,
            l2_regularization=1.0, max_features=0.6)
 RF = dict(n_estimators=240, max_depth=20, max_features=0.5, min_samples_leaf=4, n_jobs=4)
 W_RF = 0.15
