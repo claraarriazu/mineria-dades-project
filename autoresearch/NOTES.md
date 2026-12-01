@@ -243,3 +243,4 @@ Gamma models predict ~1.5% low on average; a rescale would gain only ~0.4 €, s
 - `submit_blend.py` no longer writes test predictions into the CV cache: members go straight to `trees.blend`,
   the same average CV uses, so a clean checkout can build the submission. Cache fingerprint now covers `lodging_regime`.
 - Built `submissions/20261201_hgb_xgb_cat2_lodging_cv161.csv` (not uploaded); vs submission 10: corr 0.9993, mean |diff| 10 €.
+- **Submission 11** (`20261201_hgb_xgb_cat2_lodging_cv161.csv`, bab744a, dev 161.35): **public 193.16** (sub 10: 192.42). +0.7 €, inside public noise (sd of a model difference on ~450 rows ≈ 7.6 €). Choice stays on dev evidence (rule 11).
