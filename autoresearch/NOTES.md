@@ -177,3 +177,15 @@ a251c06 (dev 182.65, 3-seed mean 182.48) scored **192.17** on the public LB, wor
   HGB gamma loss on spend/(nights+10), weight (n+10)^2, + 15% RF, then 35% two-stage KNN.
   **Dev CV 167.71 (3-seed mean) → public LB 192.29**, worse than 9f9fc11 (190.61) and ac8af8f (188.04).
 - Dev gain of 14.8 € did not show on the public split. Same pattern as a251c06. Next check: the lockbox (human decision).
+
+### Why dev CV and the public LB disagree (2026-12-01)
+- **Lockbox opened once (user approved)**, all models fit on the 80% dev rows, scored on the 1,211 lockbox rows:
+  old KNN 9f9fc11 161.94 · **blend 148.41 (−13.5, 90% bootstrap CI −28 … −1)** · trees without KNN 154.99 ·
+  XGBoost alone depth 4 156.26 / depth 5 160.27. The dev gain (−11 to −15 €) reappears on unseen rows: the blend is
+  not overfit, and the 35% KNN share helps on the holdout too (154.99 → 148.41).
+- Public LB noise: on random 450-row subsets of dev OOF predictions, RMSE has sd ≈ 28 € and the blend-minus-KNN
+  difference sd ≈ 7.6 €; the top 1% most expensive trips cause ~⅓ of squared error. A flip like the public one
+  (blend worse by ≥1.7) happens ~6% of the time by chance at n = 450.
+- Duplicates ruled out: in ungrouped CV every model predicts rows with an exact copy in train almost perfectly
+  (KNN 36, blend 28, XGB 23 RMSE), so copies don't favour KNN on the public split.
+- Conclusion: choose by dev CV + lockbox, not by the public LB (rule 11). The lockbox is now spent.
