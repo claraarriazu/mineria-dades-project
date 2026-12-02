@@ -2,11 +2,11 @@
 
 ## Starting point
 
-The four-member blend at `ef20f1d` scores **€156.09 ± 14.44** across 15 development folds. The previous distance blend at `0dafa2f` scored €157.12 ± 15.63. On a fresh grouped five-fold partition of the same trips the scores were €155.62 and €157.36, respectively. The standard deviations describe folds. The previous model scored €182.76 publicly. The current model has no leaderboard score.
+The four-member blend at `ab13a71` scores **€155.31 ± 14.25** across 15 development folds. The previous cost-corrected blend at `ef20f1d` scored €156.09 ± 14.44. Another grouped five-fold partition of the same trips gave €155.30 vs €155.62. The current model has no leaderboard score. See the [long-trip study](stats/20261202-long-trips.md) for paired results, geography ablation and limitations.
 
-[trees.py](trees.py) averages four euro predictions and multiplies by 1.02. XGBoost and two CatBoosts predict spend divided by `sqrt(NPERNOC + 5)`. The [LightGBM member](cost_offset.py) corrects a positive trip-cost estimate fitted by Poisson regression. Five grouped inner folds produce training estimates without seeing the trip's target. [submit_blend.py](submit_blend.py) fits all four members on raw training data.
+[trees.py](trees.py) averages four euro predictions and multiplies by 1.02. XGBoost and two CatBoosts predict spend divided by `sqrt(NPERNOC + 5)`. The [LightGBM member](cost_offset.py) corrects a positive trip-cost estimate fitted by Poisson regression. Five grouped inner folds produce training estimates without seeing the trip's target. The prior pools sparse booking and payer interactions outside Europe while keeping the five original destinations. Two seeded LightGBM corrections share this prior. [submit_blend.py](submit_blend.py) fits all four members on raw training data.
 
-For feature decisions, read the [held-out error and permutation analysis](stats/20261202-diagnostics.md). It covers all raw predictors, the engineered features and related groups for both models.
+For feature decisions, read the [held-out error and permutation analysis](stats/20261202-diagnostics.md). It covers all raw predictors, the engineered features and related groups for the two preceding models.
 
 ## Comparing a candidate
 
@@ -22,4 +22,4 @@ For feature decisions, read the [held-out error and permutation analysis](stats/
 - On the preceding blend, changing the duration offset, adding more boosted-tree members, or mixing in a plain Ridge model failed to give a consistent gain. Revisit these only with a new hypothesis.
 - [program.md](program.md) and [MODEL_GUANYADOR.md](MODEL_GUANYADOR.md) cover the separate KNN course delivery. [boosting.md](boosting.md) reproduces the earlier tree sweeps. The December 1 analysis reports diagnose earlier model versions. Check their observations against current out-of-fold predictions before using them to choose a change.
 
-For paired experiments, the local archives `data/processed/distance_blend_0dafa2f_seed0_oof.npz` and `data/processed/cost_blend_ef20f1d_seed0_oof.npz` each hold the verified 15 validation vectors keyed by `oof_cache.fold_key`. Check the stored model commit and train-file SHA-256 before reuse. This saves refitting the four baseline members for each comparison.
+For paired experiments, the local archives `data/processed/distance_blend_0dafa2f_seed0_oof.npz`, `data/processed/cost_blend_ef20f1d_seed0_oof.npz` and `data/processed/cost_blend_ab13a71_seed0_oof.npz` each hold the verified 15 validation vectors keyed by `oof_cache.fold_key`. Check the stored model commit and train-file SHA-256 before reuse. This saves refitting the four baseline members for each comparison.

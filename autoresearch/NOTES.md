@@ -416,3 +416,9 @@ The fresh partition (grouped five-fold, repeat index 100) gave €157.36 → €
 The [feature and error analysis](stats/20261202-diagnostics.md) compares the adopted and preceding models. Both rank duration, lodging and destination among their main inputs.
 
 Feature-led follow-up: added one term to the Poisson cost estimate, package flag × squared log((nights + 1) / 6), sharing the curvature across destinations. Development RMSE rose €156.09 → €156.79 ± 14.23 (repeat changes +€0.70, +€1.29, +€0.10). On the 14 long package trips outside Europe RMSE rose €885 → €928. Discarded.
+
+## 2026-12-02 — raw survey review of 71 long trips outside Europe
+
+The ten worst trips cause 59.7% of the cohort's squared error. The baseline's RMSE / root-mean-square actual spending is 20.65% here and 20.73% elsewhere. A few poorly represented transport/lodging/package scenarios are especially difficult. [Analysis and controlled trials](stats/20261202-long-trips.md).
+
+Kept `ab13a71`: pool two sparse route interactions in the cost prior and average two LightGBM correction seeds. Standard development RMSE €156.09 → €155.31; additional repeat €155.62 → €155.30. Full five-label interactions got €155.85 on standard folds and €155.03 on the additional repeat. Model-entry and cached-member checks reproduced the adopted recipe on all 20 folds. No test or lockbox scoring.
