@@ -373,3 +373,5 @@ Paired vs base (both x STRETCH 1.02, pooled 158.52; delta, r0/r1/r2, CI):
 Code: autoresearch/geo.py (coordinates + dist_km), used in trees.fold_features (all four members); geo.py source is
 in the cache fingerprint. Harness 157.82 -> **157.12** (std 15.63). CatBoost caches: Tweedie 164.56, RMSE 164.66.
 Submission file: submissions/20261202_lgbm_xgb_cat2_dist_stretch_cv157.csv. Not uploaded.
+- 03:50 SEA_CROSSING flag (home vs destination territory: mainland / Baleares / Canarias / Ceuta / Melilla / abroad)
+  on top of DIST_KM: -0.14 (+0.29/+0.30/-1.02) [-1.27, +0.96], mixed -> discard; DIST_KM already carries it.
