@@ -375,3 +375,8 @@ in the cache fingerprint. Harness 157.82 -> **157.12** (std 15.63). CatBoost cac
 Submission file: submissions/20261202_lgbm_xgb_cat2_dist_stretch_cv157.csv. Not uploaded.
 - 03:50 SEA_CROSSING flag (home vs destination territory: mainland / Baleares / Canarias / Ceuta / Melilla / abroad)
   on top of DIST_KM: -0.14 (+0.29/+0.30/-1.02) [-1.27, +0.96], mixed -> discard; DIST_KM already carries it.
+
+## 12:20 2026-12-02: submission 15 -> public 182.76 (best; team 2nd of 5)
+
+File submissions/20261202_lgbm_xgb_cat2_dist_stretch_cv157.csv (sub 14 + DIST_KM; dev CV 157.12, commit 0dafa2f).
+Kaggle ref 59251514. Public 182.76 (sub 14: 185.01). Leaderboard: Grup 5 168.32, Grup 6 182.76, Grupo7_a 183.58.
