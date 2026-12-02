@@ -437,3 +437,7 @@ Three cost-correction changes were checked on the same development rows. The pri
 | Shrink the correction toward the cost prior in sparse scenarios | 155.44 | 624.43 | 155.38 |
 
 For the last trial the shrinkage fraction was 0.25 × 5 / (5 + n), where n counts training trips with the same destination region, main transport, market-lodging status and package answer. Each variant worsened all three primary repeats. Discarded all three. Only the frozen baseline was submitted.
+
+## 2026-12-02 — Feature audit of the submitted blend
+
+Keep distance, destination detail and the existing lodging regime. A booking-channel split for six trips and compressing activity/companion answers produced mixed validation changes. A lodging-regime × stages interaction worsened every primary repeat. See the [feature audit](stats/20261202-feature-audit.md) for all 102 rankings, conditional shuffles, retraining comparisons and the 215 lodging cases.

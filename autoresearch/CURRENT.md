@@ -6,7 +6,7 @@ The four-member blend at `ab13a71` scores **€155.31 ± 14.25** across 15 devel
 
 [trees.py](trees.py) averages four euro predictions and multiplies by 1.02. XGBoost and two CatBoosts predict spend divided by `sqrt(NPERNOC + 5)`. The [LightGBM member](cost_offset.py) corrects a positive trip-cost estimate fitted by Poisson regression. Five grouped inner folds produce training estimates without seeing the trip's target. The prior pools sparse booking and payer interactions outside Europe while keeping the five original destinations. Two seeded LightGBM corrections share this prior. [submit_blend.py](submit_blend.py) fits all four members on raw training data.
 
-For feature decisions, read the [held-out error and permutation analysis](stats/20261202-diagnostics.md). It covers all raw predictors, the engineered features and related groups for the two preceding models.
+For feature decisions, start with the [submitted model's feature audit](stats/20261202-feature-audit.md), including conditional shuffles, refits and raw encoding checks. The [earlier diagnostics](stats/20261202-diagnostics.md) cover the two preceding models.
 
 ## Comparing a candidate
 
