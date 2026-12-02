@@ -351,3 +351,11 @@ CatBoost RMSE on raw euros (no night scale) +0.54 (+0.70/+0.55/+0.38) | 172.11;
 CatBoost Tweedie depth 4 +0.08 | 167.09; CatBoost RMSE depth 8 +0.55 | 167.97; LightGBM gamma +0.24 | 167.49.
 Conclusion for the day: member settings, night scale and extra members are all exhausted; the 4-member
 blend x 1.02 (dev CV 157.82) is the model. Remaining error is mostly the within-cell spread (~492 EUR sd).
+
+## 01:04 2026-12-02: submission 14 -> public 185.01 (best so far)
+
+File submissions/20261202_lgbm_xgb_cat2_tw15_stretch_cv158.csv (LightGBM + slow XGBoost + CatBoost Tweedie 1.5
++ CatBoost RMSE, plain average x 1.02; dev CV 157.82, commit 7612f68). Kaggle ref 59227676. Public 185.01
+(sub 12: 192.57; previous best, KNN: 188.04). Sub 13 (same model without the stretch) was built but not uploaded.
+Caution: CV gain sub 12 -> 14 is ~1.8 EUR; the other ~6 EUR of the public drop is within public-LB noise (~450 rows,
+model-difference sd ~7.6 EUR). Model choice stays driven by dev CV.
