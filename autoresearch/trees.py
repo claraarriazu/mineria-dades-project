@@ -13,6 +13,7 @@ import os
 import numpy as np
 import pandas as pd
 
+from geo import dist_km
 from oof_cache import fold_key, load
 from prepare import SEED, evaluate
 
@@ -42,8 +43,8 @@ def lodging_regime(X):
 
 def fold_features(X_train, X_val):
     """PRE: raw frames share a schema. POST: categorical dtypes learned on training rows only."""
-    train = X_train.drop(columns=["ANYO", "MES"]).assign(LODGING_REGIME=lodging_regime(X_train))
-    val = X_val.drop(columns=["ANYO", "MES"]).assign(LODGING_REGIME=lodging_regime(X_val))
+    train = X_train.drop(columns=["ANYO", "MES"]).assign(LODGING_REGIME=lodging_regime(X_train), DIST_KM=dist_km(X_train))
+    val = X_val.drop(columns=["ANYO", "MES"]).assign(LODGING_REGIME=lodging_regime(X_val), DIST_KM=dist_km(X_val))
     categorical = train.select_dtypes(exclude="number").columns
     for column in categorical.union(["CCAA_RESIDENCIA"]):
         train[column] = train[column].astype("category")

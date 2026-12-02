@@ -37,9 +37,10 @@ def recipe(name):
     source = (Path(__file__).resolve().parent / f"{MODELS[name]}.py").read_text(encoding="utf-8")
     parts = [name, source, os.environ.get("TREES_SEED", "0")]   # seed offset changes the predictions
     if "from trees import" in source:
+        import geo
         import trees
         parts += [inspect.getsource(trees.fold_features), inspect.getsource(trees.lodging_regime),
-                  inspect.getsource(trees.night_scale),
+                  inspect.getsource(trees.night_scale), inspect.getsource(geo),
                   repr((trees.NIGHT_OFFSET, trees.NIGHT_POWER, sorted(trees.NON_MARKET)))]
     return hashlib.sha1("\n".join(parts).encode()).hexdigest()
 

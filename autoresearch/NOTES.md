@@ -359,3 +359,17 @@ File submissions/20261202_lgbm_xgb_cat2_tw15_stretch_cv158.csv (LightGBM + slow 
 (sub 12: 192.57; previous best, KNN: 188.04). Sub 13 (same model without the stretch) was built but not uploaded.
 Caution: CV gain sub 12 -> 14 is ~1.8 EUR; the other ~6 EUR of the public drop is within public-LB noise (~450 rows,
 model-difference sd ~7.6 EUR). Model choice stays driven by dev CV.
+
+## 03:30 2026-12-02: DIST_KM (home region -> destination province distance) adopted
+
+Search for structure (not leaks): near-duplicate trips (same trip fields, different person fields) = 10 groups,
+spend always differs -> nothing there. Exact train/test duplicates stay unused (rule 6; see docs/data-notes.md).
+Paired vs base (both x STRETCH 1.02, pooled 158.52; delta, r0/r1/r2, CI):
+- Ordinal ranks for INGR_HOG, TAMAMU, URBA, NIVELEST, ANT_*, NESTR_PPAL (replacing the categories): +0.35, discard.
+- DIST_KM = great-circle km, home region main city (CCAA_RESIDENCIA) -> destination province capital (PROVDEST),
+  NaN abroad; public coordinates (rule 7). corr with spend rate on domestic trips 0.56.
+  Seed 0: -0.72 (-1.12/-0.06/-0.97) [-2.25, +0.81]; members lgbm 167.98->165.23, xgb 171.88->170.25.
+  Seed 1 (all members refit, caches rebuilt): -1.86 (-2.70/-1.77/-1.11) [-3.39, -0.46] -> adopted.
+Code: autoresearch/geo.py (coordinates + dist_km), used in trees.fold_features (all four members); geo.py source is
+in the cache fingerprint. Harness 157.82 -> **157.12** (std 15.63). CatBoost caches: Tweedie 164.56, RMSE 164.66.
+Submission file: submissions/20261202_lgbm_xgb_cat2_dist_stretch_cv157.csv. Not uploaded.
