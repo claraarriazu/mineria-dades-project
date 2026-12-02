@@ -81,12 +81,10 @@ def blend(members):
 
 
 def fit_members(X_train, y_train, X_val):
-    """PRE: one fold of raw rows and euro targets. POST: [LightGBM, XGBoost] euro predictions for X_val.
-    Both use booster_features and the spend / night_scale target (lgbm.py, xgb.py). LightGBM replaced
-    HistGradientBoosting on 2026-12-01 (blend pooled -1.05 seed 0, -0.72 seed 1, all repeats better)."""
-    import lgbm   # imported here: lgbm.py and xgb.py reuse booster_features from this file
+    """Fit the cost-corrected LightGBM and duration-scaled XGBoost members on training trips."""
+    import cost_offset
     import xgb
-    return [lgbm.fit_predict(X_train, y_train, X_val), xgb.fit_predict(X_train, y_train, X_val)]
+    return [cost_offset.fit_predict(X_train, y_train, X_val), xgb.fit_predict(X_train, y_train, X_val)]
 
 
 if __name__ == "__main__":

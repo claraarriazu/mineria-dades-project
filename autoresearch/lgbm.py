@@ -1,4 +1,4 @@
-"""Purpose: standalone LightGBM model for GASTOFI_TOTAL, the first member of the trees.py blend.
+"""Purpose: standalone LightGBM model for GASTOFI_TOTAL, the duration-scaled baseline for the cost-corrected member.
 Usage: uv run --extra xgboost --with lightgbm autoresearch/lgbm.py   (prints val_rmse from prepare.evaluate)
 Author: Claude
 Date: 2026-12-01
