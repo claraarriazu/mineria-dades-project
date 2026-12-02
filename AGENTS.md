@@ -27,7 +27,7 @@ data/
 notebooks/
   01_eda_limpieza.Rmd  # 1st delivery: EDA, cleaning, new variables (R) -> data/processed/*_clean.{csv,rds}
   02_modelo_knn.Rmd    # KNN model delivery (R)
-autoresearch/        # GPU experiment loop for KNN (Python); start with autoresearch/program.md
+autoresearch/        # current spending model: start with autoresearch/CURRENT.md; KNN-only loop: autoresearch/program.md
 pyproject.toml       # Python dependencies, managed with uv (uv.lock pins versions)
 submissions/         # generated submission CSVs
 ```

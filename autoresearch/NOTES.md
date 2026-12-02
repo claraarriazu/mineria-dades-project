@@ -1,6 +1,6 @@
 # autoresearch journal
 
-What was tried, what worked and why. Newest at the bottom.
+Experiments in chronological order. Start with [the current model and validation protocol](CURRENT.md). Use this journal to look up the evidence for a specific decision.
 
 ## Baseline
 Naive KNN from notebooks/02_modelo_knn.Rmd ported to PyTorch: all columns, one-hot + median impute + standardize, Euclidean, k=6, target in euros. Scored on raw train.csv (the R notebook used the cleaned data minus 3 outliers, so numbers differ slightly).
@@ -380,3 +380,39 @@ Submission file: submissions/20261202_lgbm_xgb_cat2_dist_stretch_cv157.csv. Not 
 
 File submissions/20261202_lgbm_xgb_cat2_dist_stretch_cv157.csv (sub 14 + DIST_KM; dev CV 157.12, commit 0dafa2f).
 Kaggle ref 59251514. Public 182.76 (sub 14: 185.01). Leaderboard: Grup 5 168.32, Grup 6 182.76, Grupo7_a 183.58.
+
+## 2026-12-02 — quadratic mean of the four distance-blend predictions
+
+Tested whether lifting predictions on trips where the four members disagree helps raw-euro RMSE.
+Compared the current arithmetic mean with the square root of the mean of the four squared euro
+predictions, keeping the 1.02 multiplier on both. Both used the same member predictions in each
+development fold, model seed offset 0. Across 3 repeats of grouped 5-fold CV, mean RMSE ± fold
+SD was €157.12 ± 15.63 for the current blend and €157.54 ± 14.60 for the quadratic mean.
+Candidate minus baseline by repeat was +€0.45, +€0.09 and +€0.72. Discarded.
+
+## 2026-12-02 — alternatives to the four-member distance blend
+
+All candidates used the same 4,823 development trips, three repeats of five grouped folds, seed offset 0. No lockbox or competition test rows entered the search. For the fifth-member screen the existing stretched prediction received 85% weight and the new euro prediction received 15%. Candidate settings stayed fixed across folds. Results are mean fold RMSE in euros.
+
+| Candidate | Alone | With incumbent | Change vs €157.12 |
+|---|---:|---:|---:|
+| Fixed trip cost and piecewise nightly rates, Ridge | 186.30 | 157.82 | +0.69 |
+| Ridge with shared category effects and trip/lodging interactions | 176.24 | 157.15 | +0.02 |
+| Regularized Poisson trip-cost estimate | 179.58 | 157.00 | −0.12 |
+| Polynomial kernel Ridge on spending per duration scale | 168.67 | 156.57 | −0.55 |
+| Kernel Ridge with shared outside-Europe destination levels | 168.77 | 156.62 | −0.50 |
+| Poisson log link with the same trip-similarity kernel | 171.77 | 156.34 | −0.78 |
+| LightGBM correcting a cross-fitted Poisson trip-cost estimate | 172.16 | 156.06 | −1.07 |
+| Same correction with a six-category cost estimate | 173.13 | 156.73 | −0.40 |
+
+The cost estimate uses fold-fitted one-hot categories, distance, duration and trip/lodging interactions. Its Poisson model predicts a positive spending rate. Within each outer training fold, five grouped inner folds supply an out-of-fold cost estimate for every training trip. LightGBM learns the ratio of observed spending to that estimate. At prediction time the estimate is fitted on the whole training fold and multiplied by LightGBM's correction.
+
+Replacing ordinary LightGBM with this correction keeps four members and scores **€156.08 ± 14.43**. Paired changes by repeat were −€0.61, −€0.56 and −€1.95. Eleven of 15 folds improved. Domestic pooled RMSE moved €118.33 → €118.05 and international €322.04 → €318.21. A 2,000-sample bootstrap over distinct predictor groups, retaining each trip's three predictions together, gave a 95% interval of [−€3.31, +€1.02] for the difference in pooled RMSE. The interval omits uncertainty from refitting and selecting the challenger.
+
+Combining both the cost correction and the Poisson kernel at 15% each scored €155.78. Its incremental €0.27 gain over the best five-member blend fell below the €0.50 keep threshold. The simpler cost-correction replacement was selected for an additional grouped split of development data before interpreting any of these as transferable gains.
+
+The fresh partition (grouped five-fold, repeat index 100) gave €157.36 → €155.50 for the prototype. Its first fold was worse, while the other four improved. The final implementation drops the constant month from the cost regression. Rechecked across all 15 standard folds, it gives **€156.09 ± 14.44** (changes −€0.66, −€0.39, −€2.04), and €155.62 ± 12.71 on the fresh repeat. The final candidate's group bootstrap interval for the pooled change is [−€3.36, +€1.11]. These splits reuse development trips. Adopted locally as `ef20f1d` with four members. The normal CV entry point matched the saved paired predictions to within 1e-12 euros on the first fold.
+
+The [feature and error analysis](stats/20261202-diagnostics.md) compares the adopted and preceding models. Both rank duration, lodging and destination among their main inputs.
+
+Feature-led follow-up: added one term to the Poisson cost estimate, package flag × squared log((nights + 1) / 6), sharing the curvature across destinations. Development RMSE rose €156.09 → €156.79 ± 14.23 (repeat changes +€0.70, +€1.29, +€0.10). On the 14 long package trips outside Europe RMSE rose €885 → €928. Discarded.

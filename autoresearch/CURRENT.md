@@ -1,0 +1,25 @@
+# Travel-spending model
+
+## Starting point
+
+The four-member blend at `ef20f1d` scores **€156.09 ± 14.44** across 15 development folds. The previous distance blend at `0dafa2f` scored €157.12 ± 15.63. On a fresh grouped five-fold partition of the same trips the scores were €155.62 and €157.36, respectively. The standard deviations describe folds. The previous model scored €182.76 publicly. The current model has no leaderboard score.
+
+[trees.py](trees.py) averages four euro predictions and multiplies by 1.02. XGBoost and two CatBoosts predict spend divided by `sqrt(NPERNOC + 5)`. The [LightGBM member](cost_offset.py) corrects a positive trip-cost estimate fitted by Poisson regression. Five grouped inner folds produce training estimates without seeing the trip's target. [submit_blend.py](submit_blend.py) fits all four members on raw training data.
+
+For feature decisions, read the [held-out error and permutation analysis](stats/20261202-diagnostics.md). It covers all raw predictors, the engineered features and related groups for both models.
+
+## Comparing a candidate
+
+1. State the proposed change and how it should help. Freeze its settings before scoring.
+2. Compare both models on the same development rows in [prepare.py](prepare.py). Exact predictor repeats stay together. The standard score is the **mean of 15 fold RMSEs in euros**, across three repeats of five folds. A pooled row-level RMSE answers a different question.
+3. Record the mean, fold standard deviation and paired change by repeat. The autoresearch keep threshold is €0.50. Before promoting a new model family, also check whether the gain transfers to another grouped split of development data. The repeats and any new development split reuse trips. The team already evaluated earlier models on the 1,211-row lockbox on December 1. Treat it as spent and keep it outside the search.
+4. Log the outcome in [NOTES.md](NOTES.md). Update this page when the incumbent changes. Keep competition test rows out of experiments.
+
+## Earlier results
+
+- On the cost-corrected blend, a shared quadratic log-duration term for package trips raised RMSE in every repeat (€156.09 → €156.79).
+- On the distance blend, a sea-crossing flag gave mixed results. A quadratic mean raised RMSE in all three repeats.
+- On the preceding blend, changing the duration offset, adding more boosted-tree members, or mixing in a plain Ridge model failed to give a consistent gain. Revisit these only with a new hypothesis.
+- [program.md](program.md) and [MODEL_GUANYADOR.md](MODEL_GUANYADOR.md) cover the separate KNN course delivery. [boosting.md](boosting.md) reproduces the earlier tree sweeps. The December 1 analysis reports diagnose earlier model versions. Check their observations against current out-of-fold predictions before using them to choose a change.
+
+For paired experiments, the local archives `data/processed/distance_blend_0dafa2f_seed0_oof.npz` and `data/processed/cost_blend_ef20f1d_seed0_oof.npz` each hold the verified 15 validation vectors keyed by `oof_cache.fold_key`. Check the stored model commit and train-file SHA-256 before reuse. This saves refitting the four baseline members for each comparison.
