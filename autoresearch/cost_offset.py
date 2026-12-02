@@ -7,6 +7,7 @@ Date: 2026-12-02
 import numpy as np
 from lightgbm import LGBMRegressor
 from scipy.sparse import hstack
+from sklearn.ensemble import VotingRegressor
 from sklearn.linear_model import PoissonRegressor
 from sklearn.preprocessing import OneHotEncoder
 
@@ -30,6 +31,15 @@ def trip_categories(trips):
     categories["journey"] = trip_regime(trips)
     for first, second in PAIRS:
         categories[first + "_" + second] = categories[first] + "|" + categories[second]
+    region = trips["PAISDEST"].where(trips["PAISDEST"].isin(["España", "Resto de Europa"]), "Outside Europe")
+    channel = trips["RESERV_TRANSP"].fillna("")
+    agency = channel.str.startswith("En una agencia de viajes")
+    direct = channel.str.startswith("Directamente")
+    online = channel.str.contains("web")
+    booking = np.select([agency & online, agency, direct & online, direct, channel.eq("")],
+                        ["agency online", "agency offline", "direct online", "direct offline", "missing"], default="other")
+    categories["route_booking"] = region + "|" + booking
+    categories["route_payer"] = region + "|" + trips["PAGO_TRANS"].fillna("Not applicable")
     return categories
 
 
@@ -67,7 +77,8 @@ def fit_correction(train, target, train_features):
 
     # 2. Learn the spending ratio. The square-root weight is the cost^(2-p) factor for Tweedie p=1.5.
     weights = np.sqrt(cost)
-    model = LGBMRegressor(**LGB, random_state=RS, n_jobs=1)
+    model = VotingRegressor([(f"seed_{seed}", LGBMRegressor(**LGB, random_state=seed, n_jobs=1))
+                             for seed in (RS, RS + 1)])
     model.fit(train_features, target / cost, sample_weight=10 * weights / weights.mean())
     return model, fit_prior(train, target)
 
