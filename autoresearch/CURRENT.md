@@ -2,7 +2,7 @@
 
 ## Starting point
 
-The four-member blend at `ab13a71` scores **€155.31 ± 14.25** across 15 development folds. The previous cost-corrected blend at `ef20f1d` scored €156.09 ± 14.44. Another grouped five-fold partition of the same trips gave €155.30 vs €155.62. The current model has no leaderboard score. See the [long-trip study](stats/20261202-long-trips.md) for paired results, geography ablation and limitations.
+The four-member blend at `ab13a71` scores **€155.31 ± 14.25** across 15 development folds. The previous cost-corrected blend at `ef20f1d` scored €156.09 ± 14.44. Another grouped five-fold partition of the same trips gave €155.30 vs €155.62. The public score is 182.77423 for this model and 182.76443 for the earlier distance blend. See the [long-trip study](stats/20261202-long-trips.md) for paired results, geography ablation and limitations.
 
 [trees.py](trees.py) averages four euro predictions and multiplies by 1.02. XGBoost and two CatBoosts predict spend divided by `sqrt(NPERNOC + 5)`. The [LightGBM member](cost_offset.py) corrects a positive trip-cost estimate fitted by Poisson regression. Five grouped inner folds produce training estimates without seeing the trip's target. The prior pools sparse booking and payer interactions outside Europe while keeping the five original destinations. Two seeded LightGBM corrections share this prior. [submit_blend.py](submit_blend.py) fits all four members on raw training data.
 

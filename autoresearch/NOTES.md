@@ -422,3 +422,18 @@ Feature-led follow-up: added one term to the Poisson cost estimate, package flag
 The ten worst trips cause 59.7% of the cohort's squared error. The baseline's RMSE / root-mean-square actual spending is 20.65% here and 20.73% elsewhere. A few poorly represented transport/lodging/package scenarios are especially difficult. [Analysis and controlled trials](stats/20261202-long-trips.md).
 
 Kept `ab13a71`: pool two sparse route interactions in the cost prior and average two LightGBM correction seeds. Standard development RMSE €156.09 → €155.31; additional repeat €155.62 → €155.30. Full five-label interactions got €155.85 on standard folds and €155.03 on the additional repeat. Model-entry and cached-member checks reproduced the adopted recipe on all 20 folds. No test or lockbox scoring.
+
+## 2026-12-02 — submission of the frozen €155.31 model
+
+Model `ab13a71`, file `20261202_route_payer_cv15531.csv`, Kaggle ref 59258736, public RMSE **182.77423**. All 1,509 IDs matched test order and all predictions were finite and nonnegative. Prior best 182.76443. The public difference is +€0.00980.
+
+Three cost-correction changes were checked on the same development rows. The primary metric is the mean of 15 grouped fold RMSEs in euros. The 71-trip slice pools their squared errors across repeats. The additional partition reuses development trips.
+
+| Recipe | Primary RMSE | 71 trips | Additional partition |
+|---|---:|---:|---:|
+| Submitted baseline | 155.31 | 622.03 | 155.30 |
+| Add group-out-of-fold estimated cost as a LightGBM input | 155.88 | 627.73 | 155.61 |
+| Predict an additive euro correction under squared loss | 156.92 | 628.50 | 156.45 |
+| Shrink the correction toward the cost prior in sparse scenarios | 155.44 | 624.43 | 155.38 |
+
+For the last trial the shrinkage fraction was 0.25 × 5 / (5 + n), where n counts training trips with the same destination region, main transport, market-lodging status and package answer. Each variant worsened all three primary repeats. Discarded all three. Only the frozen baseline was submitted.
