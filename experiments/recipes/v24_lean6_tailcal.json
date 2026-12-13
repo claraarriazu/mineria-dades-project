@@ -1,0 +1,241 @@
+{
+  "recipe_name": "v24_lean6_2pcal",
+  "metrics": {
+    "n_repeats": 4,
+    "n_folds_total": 20,
+    "val_rmse": 150.18,
+    "fold_sd": 12.80,
+    "max_fold": 169.37,
+    "min_fold": 114.603,
+    "pooled_rmse": 148.65,
+    "rep_means": {
+      "r0": 152.0154,
+      "r1": 152.3052,
+      "r2": 146.3953,
+      "r100": 150.14
+    },
+    "long71_rmse": 519.69,
+    "disagree_rmse": 306.2038,
+    "oos_r100_cv": 150.14
+  },
+  "tailcal": {
+    "a": 1.0068,
+    "b": 0.0058,
+    "threshold": 1400.0
+  },
+  "members": [
+    {
+      "run_id": "v23_s4_cat_d4_hte_noprior",
+      "weight": 0.277939,
+      "config": {
+        "model_type": "cat_es",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors",
+          "hte"
+        ],
+        "apply_clean": true,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "tweedie",
+          "tw_p": 1.6,
+          "alpha": 0.3,
+          "depth": 4,
+          "l2_leaf_reg": 5.0,
+          "learning_rate": 0.025,
+          "rsm": 1.0,
+          "iterations": 3400,
+          "n_seeds": 3
+        }
+      }
+    },
+    {
+      "run_id": "v23_s4_lgb_pow25",
+      "weight": 0.256501,
+      "config": {
+        "model_type": "lgb_es",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors",
+          "hte"
+        ],
+        "apply_clean": true,
+        "duration_mode": "pow25",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": false,
+        "n_inner_folds": 2,
+        "params": {
+          "mode": "tweedie",
+          "tweedie_variance_power": 1.5,
+          "alpha": 0.2,
+          "reg_lambda": 30.0,
+          "min_child_samples": 20,
+          "colsample_bytree": 0.45
+        }
+      }
+    },
+    {
+      "run_id": "v24_s4_lgb_payer_pure_w10",
+      "weight": 0.204844,
+      "config": {
+        "model_type": "lgb_es",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors"
+        ],
+        "apply_clean": false,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "payer_ratio",
+          "tweedie_variance_power": 1.5,
+          "weight_scale": 10.0,
+          "add_nightly_to_payer": false,
+          "n_estimators": 1050,
+          "learning_rate": 0.022,
+          "max_depth": -1,
+          "num_leaves": 15,
+          "min_child_samples": 10,
+          "reg_lambda": 10.0,
+          "reg_alpha": 0.5,
+          "colsample_bytree": 0.55,
+          "n_seeds": 5
+        }
+      }
+    },
+    {
+      "run_id": "v23_s4_lgb_resid_rmse",
+      "weight": 0.113973,
+      "config": {
+        "model_type": "lgb_es",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors",
+          "hte"
+        ],
+        "apply_clean": true,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 2,
+        "params": {
+          "mode": "resid_rmse",
+          "reg_lambda": 25.0,
+          "min_child_samples": 18,
+          "colsample_bytree": 0.48,
+          "min_iter": 250
+        }
+      }
+    },
+    {
+      "run_id": "v24_s4_lgb_sqrt_tw125_sharp",
+      "weight": 0.093371,
+      "config": {
+        "model_type": "lgb_es",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors",
+          "hte"
+        ],
+        "apply_clean": false,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": false,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "tweedie",
+          "tweedie_variance_power": 1.25,
+          "alpha": 0.2,
+          "n_estimators": 1600,
+          "learning_rate": 0.018,
+          "max_depth": 4,
+          "num_leaves": 12,
+          "min_child_samples": 15,
+          "reg_lambda": 8.0,
+          "reg_alpha": 0.5,
+          "colsample_bytree": 0.55,
+          "n_seeds": 5
+        }
+      }
+    },
+    {
+      "run_id": "v24_s4_xgb_pure_lowmc_gpu",
+      "weight": 0.053372,
+      "config": {
+        "model_type": "xgb_es_gpu",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context"
+        ],
+        "apply_clean": false,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "tweedie",
+          "tweedie_variance_power": 1.7,
+          "alpha": 0.0,
+          "normalize_weights": false,
+          "n_estimators": 1650,
+          "learning_rate": 0.015,
+          "max_depth": 4,
+          "min_child_weight": 5.0,
+          "gamma": 0.0,
+          "reg_lambda": 12.0,
+          "reg_alpha": 0.5,
+          "subsample": 0.7,
+          "colsample_bytree": 0.55,
+          "colsample_bynode": 1.0,
+          "n_seeds": 3
+        }
+      }
+    }
+  ]
+}

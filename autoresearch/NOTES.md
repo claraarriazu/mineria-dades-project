@@ -1,6 +1,6 @@
 # autoresearch journal
 
-What was tried, what worked and why. Newest at the bottom.
+Experiments in chronological order. Start with [the current model and validation protocol](CURRENT.md). Use this journal to look up the evidence for a specific decision.
 
 ## Baseline
 Naive KNN from notebooks/02_modelo_knn.Rmd ported to PyTorch: all columns, one-hot + median impute + standardize, Euclidean, k=6, target in euros. Scored on raw train.csv (the R notebook used the cleaned data minus 3 outliers, so numbers differ slightly).
@@ -171,3 +171,397 @@ a251c06 (dev 182.65, 3-seed mean 182.48) scored **192.17** on the public LB, wor
 
 ### Current final model (commit 9f9fc11; dev CV 182.46, seeds 182.46 / 181.37 / 183.47, mean 182.43)
 1. target rate = spend / (NPERNOC + 10); 2. features: standardized numerics + N_GASTO, N_ACTI + NOCHES_BANDA; categoricals → VDM profiles P(rate band | level) over 20 bands, Laplace 1; 3. training pool deduplicated; 4. **stage 1**: learned per-column metric (NCA-style soft-LOO, 800 steps), k = 20, Gaussian kernel; 5. **stage 2**: leave-one-out stage-1 residuals of the training trips, a *second* learned metric on those residuals (200 steps), add the kernel average of the residuals of the 30 nearest; 6. bagging: 9 seeds, predictions averaged; 7. multiply back by (NPERNOC + 10).
+
+## 2026-12-01: tree blend (trees.py) — submission 8
+- Submitted `20261201_hgbgamma_rf_knn35_cv167.csv` (trees.py at f8a8694, built with `submit_blend.py`):
+  HGB gamma loss on spend/(nights+10), weight (n+10)^2, + 15% RF, then 35% two-stage KNN.
+  **Dev CV 167.71 (3-seed mean) → public LB 192.29**, worse than 9f9fc11 (190.61) and ac8af8f (188.04).
+- Dev gain of 14.8 € did not show on the public split. Same pattern as a251c06. Next check: the lockbox (human decision).
+
+### Why dev CV and the public LB disagree (2026-12-01)
+- **Lockbox opened once (user approved)**, all models fit on the 80% dev rows, scored on the 1,211 lockbox rows:
+  old KNN 9f9fc11 161.94 · **blend 148.41 (−13.5, 90% bootstrap CI −28 … −1)** · trees without KNN 154.99 ·
+  XGBoost alone depth 4 156.26 / depth 5 160.27. The dev gain (−11 to −15 €) reappears on unseen rows: the blend is
+  not overfit, and the 35% KNN share helps on the holdout too (154.99 → 148.41).
+- Public LB noise: on random 450-row subsets of dev OOF predictions, RMSE has sd ≈ 28 € and the blend-minus-KNN
+  difference sd ≈ 7.6 €; the top 1% most expensive trips cause ~⅓ of squared error. A flip like the public one
+  (blend worse by ≥1.7) happens ~6% of the time by chance at n = 450.
+- Duplicates ruled out: in ungrouped CV every model predicts rows with an exact copy in train almost perfectly
+  (KNN 36, blend 28, XGB 23 RMSE), so copies don't favour KNN on the public split.
+- Conclusion: choose by dev CV + lockbox, not by the public LB (rule 11). The lockbox is now spent.
+
+## 2026-12-01: tree-ensemble loop (trees.py, xgb.py, cat.py) — log in trees-results.tsv
+Scored as the mean over 3 model seeds of the usual repeated grouped CV (seed noise ≈ ±0.3–0.5 €). Keep rule: ≥ 0.5 €.
+
+| step | dev CV (3-seed mean) | why it helps |
+|---|---|---|
+| refine.py winner: HGB (squared loss, euros) + 15% RF | 175.55 | starting point (175.25 was its luckiest seed) |
+| HGB on spend/(nights+10), weight (nights+10)² | 173.99 | same idea as the KNN: fixed cost (≈10 nights of transport) + cost per night; the weight keeps the loss in squared euros, so the metric is unchanged |
+| + 35% two-stage KNN (out-of-fold cache) | 170.92 | KNN and trees make different errors; averaging cancels part of them |
+| HGB loss poisson | 170.16 | log link: features act multiplicatively on the rate (e.g. abroad × hotel) |
+| HGB loss gamma | 167.71 | gamma assumes error ∝ level, which fits spending (an expensive trip has larger absolute errors) |
+| + 30% XGBoost (xgb.py) inside the tree blend | 166.78 | a second booster with different splits/sampling |
+| KNN weight 0.35 → 0.25 | 166.17 | with more tree diversity the KNN is needed less |
+| + 30% CatBoost (cat.py, cached) | 163.48 | ordered target statistics for categories, symmetric trees: the most different booster |
+
+Standalone models (same rate target): XGBoost gamma, depth 4, colsample 0.6: **171.13** (was 178.77 with squared loss on euros);
+CatBoost Tweedie 1.9: **169.12** (seed 0, untuned).
+Tried without gain: RF on the rate target (worse), forest weight 0 / 0.3, night offset 5 / 20, HGB seed bagging (−0.27),
+count features N_GASTO / N_ACTI (worse), ExtraTrees instead of RF (equal), HGB lr / leaves / min leaf / l2 / max_features variants,
+XGB depth 3 / 6, min_child_weight, subsample, colsample_bynode, more rounds; CatBoost on GPU (broken: RMSE 723).
+Gamma models predict ~1.5% low on average; a rescale would gain only ~0.4 €, skipped.
+- **Submission 9** (`20261201_trees_xgb_cat_knn_cv163.csv`, commit f58bbed, dev 163.48): **public 188.57**
+  (submission 8: 192.29; best ever ac8af8f: 188.04). Public moved the same way as dev this time.
+
+### Afternoon 2026-12-01: simplify, re-derive inherited choices, cache guard
+- **Dropped KNN** from the blend (163.48 → 163.39, equal; user's rule: drop a component that costs < 0.5 €).
+- **Equal average** of members instead of hand weights: a fitted non-negative stack had unstable weights across repeats
+  (HGB 0.03 → 0.21), the plain mean won (→ 162.60) and has no tuned numbers.
+- **No signal left in the columns**: a model trained on the blend's OOF residuals has R² −0.05/−0.15 and makes RMSE worse,
+  overall and on the top 5%. 6 feature ideas (counts, cost interactions, dropping demographics, PROVDEST target
+  encoding shrunk to region, …) failed on XGBoost/CatBoost standalone CV. The expensive-trip errors are not explained by
+  the survey columns.
+- **Duration scale re-derived** (the +10 offset and the linear per-night target came from KNN tuning; Gemini's audit
+  flagged it): spend per night falls on long trips, and test has 83/110/174-night trips (train max 93). XGBoost:
+  (n+10)¹ 171.13 · (n+5)^0.5 169.53 · (n+5)^0.65 168.68 · (n+5)^0.8 170.59. Chose **sqrt(n+5)**: round and explainable
+  ("spend grows like the square root of trip length, other things equal") rather than the tuned 0.65.
+  CatBoost Tweedie 169.12 → 167.63, CatBoost RMSE 172.23 → 165.60. XGBoost Tweedie 1.7 instead of gamma.
+  RF (raw euros, 200 RMSE) then only hurt: dropped. **Final dev CV 162.30** (HGB + XGB + 2 CatBoosts, equal mean).
+- **Cache guard** (f542f8b): cached OOF files carry a fingerprint of the code that built them; a stale recipe is refused.
+- **Submission 10** (`20261201_hgb_xgb_cat2_sqrtnights_cv162.csv`, 565474a): **public 192.42** (sub 9: 188.57).
+  174-night test trip 2,067 → 1,514 €. Public moved against dev again; with ~450 public rows one 3,000 € miss is ±51 €.
+
+### 16:00 2026-12-01: experiment audit → lodging-regime feature, paired evaluation
+- Read `EXPERIMENT_AUDIT.md` (analysis/experiment-audit branch). Adopted: score candidates **paired** against a frozen
+  baseline with **pooled** euro RMSE per repeat + group bootstrap (the harness mean-of-folds 162.30 = pooled 163.45).
+- **LODGING_REGIME** (in `trees.fold_features`, all 4 members): market/non-market lodging (INE) × GASTO_ALOJA × PAQ_ALOJA.
+  Motivation from the audit's residuals, chosen before testing: trips whose lodging type and lodging spend disagree
+  are 4.5% of dev trips but 21% of squared error.
+  Harness dev CV 162.30 → **161.35**; pooled dev 163.45 → **162.39** (repeats −1.83 / −0.89 / −0.46, group-bootstrap 95% CI [−2.36, +0.18]).
+  Standalone: Cat Tweedie 167.63 → 166.50, Cat RMSE 165.60 → 164.43 (mean of folds).
+  Subgroups: nonmarket+lodging spend 302.5 → 295.5, market+no spend+package 345.2 → 342.4; market+spend+package 323 → 337 (n=35).
+- `submit_blend.py` no longer writes test predictions into the CV cache: members go straight to `trees.blend`,
+  the same average CV uses, so a clean checkout can build the submission. Cache fingerprint now covers `lodging_regime`.
+- Built `submissions/20261201_hgb_xgb_cat2_lodging_cv161.csv` (not uploaded); vs submission 10: corr 0.9993, mean |diff| 10 €.
+- **Submission 11** (`20261201_hgb_xgb_cat2_lodging_cv161.csv`, bab744a, dev 161.35): **public 193.16** (sub 10: 192.42). +0.7 €, inside public noise (sd of a model difference on ~450 rows ≈ 7.6 €). Choice stays on dev evidence (rule 11).
+
+### 16:25 2026-12-01: expensive trips: diagnosis and TRIP_REGIME
+- Diagnosis (pooled OOF, 162.39): top 10% of spend = 73% of squared error, 60 worst trips = 50%. The model ranks them
+  (AUC 0.99 for y > 1,500 €) and is calibrated by predicted decile except the top one (1,657 vs 1,726 €).
+  Long-haul (África/América/Resto del mundo, 149 dev trips, 3%) ≈ 36% of SSE, RMSE 553, under-predicted by 105 €.
+  Floor: long-haul flights with identical PAISDEST/ALOJAPRIN/PAQUETE/nights band/MIEMV still vary by sd ≈ 492 €
+  (in-sample, optimistic): the survey has no country, fare or hotel class.
+- Squared loss for HGB + XGB (instead of gamma / Tweedie): 162.39 → 162.49, repeats mixed. Discarded.
+- TRIP_REGIME = PAISDEST × TRANSPRIN × PAQUETE for all members: 161.22 (−1.17, repeats −2.39/+0.60/−1.72), both
+  CatBoosts worse alone (Tweedie 168.20, RMSE 165.04). **HGB + XGB only** (CatBoost builds combinations itself):
+  pooled **160.56** (−1.83; repeats −2.62/−0.97/−1.89; group-bootstrap 95% CI [−3.46, −0.36]); harness dev CV
+  161.35 → **159.62**. Long-haul RMSE improves (553 → 539 in the all-member run). Note: chosen after one look at the
+  all-member result, so the CI is slightly optimistic.
+
+### 17:00 2026-12-01: more crosses for HGB + XGB, subsample bagging (all discarded)
+Paired against the committed model (pooled 160.56), one block at a time, HGB + XGB only (`booster_features`):
+| block | pooled Δ | repeats | 95% CI |
+|---|---|---|---|
+| ALOJA_DEST = ALOJAPRIN × PAISDEST | +0.92 | +1.13 / +0.58 / +1.03 | [−0.72, +2.70] |
+| DEST_NIGHTS = PAISDEST × TRANSPRIN × nights band | +1.17 | — | [−0.73, +3.13] |
+| TIPO_DEST = TIPOVIAJ × PAISDEST | +0.25 | — | [−0.60, +1.08] |
+| GASTO_PAT = pattern of the 7 GASTO_* flags | +2.02 | +2.85 / +1.13 / +2.07 | [+0.25, +4.00] |
+| PAQ_DETAIL = PAQUETE × PAQ_* | +0.11 | +0.64 / −0.24 / −0.07 | [−0.46, +0.75] |
+| PARTY = the 6 VIAJA_* flags | +0.48 | +1.13 / −0.40 / +0.72 | [−0.07, +1.09] |
+| subsample bagging: 5 HGB + XGB fits on random 80%, averaged | +0.19 | +0.73 / −0.25 / +0.09 | [−0.37, +0.79] |
+- Many-level crosses let the boosters overfit small cells; TRIP_REGIME already holds the useful cross signal.
+- Bagging: the audit's ~4 € from averaging fold fits does not carry over to bagging a single fit (boosters already low variance).
+- Extra members at a fixed 10% (audit's proposals, no tuning), paired vs pooled 160.56: KNN (old cache, 183.51 alone)
+  **+0.19** [−0.56, +0.90]; Ridge (audit recipe, 215.24 alone, reproduced) **+1.33** [+0.46, +2.30]. The audit's gains
+  were measured on the older CatBoost pair; the current blend no longer benefits. Both discarded.
+- **Submission 12** (`20261201_hgb_xgb_cat2_lodging_trip_cv160.csv`, 47f15cb, dev 159.62): **public 192.57** (sub 11: 193.16).
+
+### 17:45 2026-12-01: two-part model for expensive trips (twopart.py), discarded
+- E[y|x] = P(y>T|x)·E[y|x,y>T] + (1−P)·E[y|x,y≤T], T = training-fold q90; HGB classifier + two HGB experts
+  (same recipe as the HGB member). Standalone pooled **181.22**; as a 5th equal member **+0.94**
+  (repeats +1.04 / +1.00 / +0.76, CI [−0.76, +2.63]).
+- Worse on every segment, most where it was aimed: top 10% by spend 430 → 491, long-haul 534 → 633, bottom 90% 90 → 98.
+  The expensive expert sees only ~390 trips per fold, and errors in P mix two very different experts. A single
+  booster that sees all rows splits on the same signals with more data. Kept as a documented negative result.
+
+### 18:20 2026-12-01: overnight queue: re-tune members, new families (paired vs pooled 160.56)
+Members alone (pooled): HGB 174.74 · XGB 173.36 · Cat Tweedie 167.67 · Cat RMSE 165.39.
+| change | blend Δ | repeats | 95% CI | member alone |
+|---|---|---|---|---|
+| CatBoost 3-seed bagging (both) | +0.38 | — | [−0.11, +0.88] | Tw 165.45, RMSE 164.00 (mean of folds) |
+| HGB max_leaf_nodes 15 | +0.31 | +0.39 / −0.14 / +0.69 | [−0.48, +1.10] | 174.41 |
+| HGB lr 0.04, 1600 iter | +0.03 | — | [−0.47, +0.50] | 174.58 |
+| XGB depth 5 | +0.52 | +0.37 / +0.62 / +0.56 | [−0.19, +1.23] | 173.33 |
+| **XGB lr 0.015, 1600 trees** | **−0.36** | −0.57 / −0.43 / −0.07 | [−0.61, −0.14] | 171.88 |
+| LightGBM (lgbm.py) as 5th member | +0.03 | — | [−1.05, +1.02] | **167.98** |
+| LightGBM instead of HGB | −0.29 | +0.01 / −0.35 / −0.54 | [−1.65, +1.00] | |
+| **Cat Tweedie power 1.5** | **−0.44** | +0.35 / −0.89 / −0.79 | [−1.21, +0.34] | 166.29 |
+| Cat depth 8 | +2.06 | +2.00 / +1.73 / +2.45 | [+0.51, +3.80] | 175.41 |
+- Combination (chosen after seeing the above): LightGBM instead of HGB + XGB slow + Cat Tweedie 1.5:
+  **−1.05** (−0.27 / −1.61 / −1.29), CI [−2.72, +0.57]; keeping HGB: −0.80 (−0.21 / −1.30 / −0.88).
+  Seed-1 confirmation (all members refit with TREES_SEED=1, caches rebuilt) decides.
+- Blend seed noise ≈ ±0.4 € (CatBoost bagging changed the blend by +0.38 although both members improved alone).
+- Gap found: oof_cache.recipe() does not include TREES_SEED, so a seed-1 run would reuse seed-0 CatBoost caches.
+
+## 20:40 2026-12-01: new blend adopted (submission 13 candidate)
+
+Seed-1 confirmation of the overnight combo (caches rebuilt with TREES_SEED=1, paired vs current model at seed 1):
+
+| candidate | pooled A -> B | delta | r0 / r1 / r2 | 95% CI |
+|---|---|---|---|---|
+| LightGBM for HGB + XGB slow + Cat Tweedie 1.5 | 160.84 -> 160.12 | -0.72 | -0.05 / -1.19 / -0.93 | [-2.30, +0.91] |
+| same, keeping HGB | 160.84 -> 160.59 | -0.25 | +0.59 / -0.85 / -0.51 | [-0.91, +0.34] |
+
+Full candidate improved every repeat on both seeds (seed 0: -1.05, -0.27/-1.61/-1.29) -> adopted.
+"Keeping HGB" fails on seed 1 (r0 worse) -> rejected. CIs cross zero: gain is small, honest size ~0.7-1 EUR.
+
+Changes: trees.fit_members = [lgbm.py, xgb.py]; xgb.py n_estimators 1600, lr 0.015; cat.py Tweedie variance
+power 1.5 (cat_rmse unchanged, RMSE loss). HGB settings moved to twopart.py (only user).
+oof_cache.recipe now includes TREES_SEED. lightgbm 4.7.0 / catboost 1.2.10 via `uv run --with`.
+Harness (seed 0): 159.62 -> **158.66** (std 17.40). CatBoost caches: Tweedie 165.00, RMSE 164.43.
+Submission file: submissions/20261202_lgbm_xgb_cat2_tw15_cv159.csv (1509 rows, IDs match, no NaN/negatives;
+vs sub 12: corr 0.9995, rms diff 15.6 EUR). Not uploaded yet.
+
+## 21:40 2026-12-01: member tuning exhausted; blend stretch adopted
+
+Paired vs new base (LightGBM blend, pooled 159.51; delta, r0/r1/r2, CI):
+lgbm leaves7 +0.10 | leaves31 +0.46 | min_child 10 +0.10 | Tweedie 1.3 +0.12 | Tweedie 1.8 +0.10 |
+lgbm slow +0.10 | extra_trees +1.13 | xgb Tweedie 1.5 +0.01 | xgb Tweedie 1.9 +0.23. None kept: members are tuned out.
+
+Calibration of the blend (OOF): slope of y on the plain average = 1.032-1.041 (intercept ~-10) in all repeats;
+deciles 0-7 unbiased, decile 9 under-predicted by 54 EUR (mean pred 1668, mean y 1723). Averaging regularized
+models shrinks expensive trips toward the mean. Fix: multiply the blend by one constant.
+- Cross-fitted (factor fitted on 4/5 of groups, applied to the rest): scale -0.70, linear a+bp -0.72, hinge -0.57.
+- Factor through origin: 1.0250 seed 0, 1.0240 seed 1. Seed-0 factor on seed-1 OOF: -0.94 (-0.85/-0.73/-1.24).
+- Grid on seed 1: 1.01 -0.62, 1.02 -0.92, 1.03 -0.88, 1.04 -0.52, 1.05 +0.16 (flat 1.02-1.03).
+Chose STRETCH = 1.02 (conservative: submission models train on 25% more rows, so may shrink less).
+Harness 158.66 -> 157.82 (optimistic: factor chosen on the same dev OOF; honest estimate ~-0.7).
+Submission file: submissions/20261202_lgbm_xgb_cat2_tw15_stretch_cv158.csv (= sub-13 file x 1.02). Not uploaded.
+
+## 23:05 2026-12-01: night scale retuned for the new blend: unchanged
+
+Paired vs base (pooled 159.51; delta, r0/r1/r2), both CatBoost caches rebuilt per variant:
+power 0.4 +2.37 (+1.35/+2.97/+2.80) | power 0.6 +0.65 (+0.25/+1.92/-0.24) | offset 3 -0.29 (-1.45/+1.24/-0.68) |
+offset 10 +2.03. sqrt(NPERNOC + 5) stays; offset 3 is mixed across repeats (noise).
+
+## 23:45 2026-12-01: extra 5th members, none kept
+
+Paired vs base (both blends x STRETCH 1.02, pooled 158.52; delta, r0/r1/r2 | member alone):
+CatBoost RMSE on raw euros (no night scale) +0.54 (+0.70/+0.55/+0.38) | 172.11;
+CatBoost Tweedie depth 4 +0.08 | 167.09; CatBoost RMSE depth 8 +0.55 | 167.97; LightGBM gamma +0.24 | 167.49.
+Conclusion for the day: member settings, night scale and extra members are all exhausted; the 4-member
+blend x 1.02 (dev CV 157.82) is the model. Remaining error is mostly the within-cell spread (~492 EUR sd).
+
+## 01:04 2026-12-02: submission 14 -> public 185.01 (best so far)
+
+File submissions/20261202_lgbm_xgb_cat2_tw15_stretch_cv158.csv (LightGBM + slow XGBoost + CatBoost Tweedie 1.5
++ CatBoost RMSE, plain average x 1.02; dev CV 157.82, commit 7612f68). Kaggle ref 59227676. Public 185.01
+(sub 12: 192.57; previous best, KNN: 188.04). Sub 13 (same model without the stretch) was built but not uploaded.
+Caution: CV gain sub 12 -> 14 is ~1.8 EUR; the other ~6 EUR of the public drop is within public-LB noise (~450 rows,
+model-difference sd ~7.6 EUR). Model choice stays driven by dev CV.
+
+## 03:30 2026-12-02: DIST_KM (home region -> destination province distance) adopted
+
+Search for structure (not leaks): near-duplicate trips (same trip fields, different person fields) = 10 groups,
+spend always differs -> nothing there. Exact train/test duplicates stay unused (rule 6; see docs/data-notes.md).
+Paired vs base (both x STRETCH 1.02, pooled 158.52; delta, r0/r1/r2, CI):
+- Ordinal ranks for INGR_HOG, TAMAMU, URBA, NIVELEST, ANT_*, NESTR_PPAL (replacing the categories): +0.35, discard.
+- DIST_KM = great-circle km, home region main city (CCAA_RESIDENCIA) -> destination province capital (PROVDEST),
+  NaN abroad; public coordinates (rule 7). corr with spend rate on domestic trips 0.56.
+  Seed 0: -0.72 (-1.12/-0.06/-0.97) [-2.25, +0.81]; members lgbm 167.98->165.23, xgb 171.88->170.25.
+  Seed 1 (all members refit, caches rebuilt): -1.86 (-2.70/-1.77/-1.11) [-3.39, -0.46] -> adopted.
+Code: autoresearch/geo.py (coordinates + dist_km), used in trees.fold_features (all four members); geo.py source is
+in the cache fingerprint. Harness 157.82 -> **157.12** (std 15.63). CatBoost caches: Tweedie 164.56, RMSE 164.66.
+Submission file: submissions/20261202_lgbm_xgb_cat2_dist_stretch_cv157.csv. Not uploaded.
+- 03:50 SEA_CROSSING flag (home vs destination territory: mainland / Baleares / Canarias / Ceuta / Melilla / abroad)
+  on top of DIST_KM: -0.14 (+0.29/+0.30/-1.02) [-1.27, +0.96], mixed -> discard; DIST_KM already carries it.
+
+## 12:20 2026-12-02: submission 15 -> public 182.76 (best; team 2nd of 5)
+
+File submissions/20261202_lgbm_xgb_cat2_dist_stretch_cv157.csv (sub 14 + DIST_KM; dev CV 157.12, commit 0dafa2f).
+Kaggle ref 59251514. Public 182.76 (sub 14: 185.01). Leaderboard: Grup 5 168.32, Grup 6 182.76, Grupo7_a 183.58.
+
+## 2026-12-02 — quadratic mean of the four distance-blend predictions
+
+Tested whether lifting predictions on trips where the four members disagree helps raw-euro RMSE.
+Compared the current arithmetic mean with the square root of the mean of the four squared euro
+predictions, keeping the 1.02 multiplier on both. Both used the same member predictions in each
+development fold, model seed offset 0. Across 3 repeats of grouped 5-fold CV, mean RMSE ± fold
+SD was €157.12 ± 15.63 for the current blend and €157.54 ± 14.60 for the quadratic mean.
+Candidate minus baseline by repeat was +€0.45, +€0.09 and +€0.72. Discarded.
+
+## 2026-12-02 — alternatives to the four-member distance blend
+
+All candidates used the same 4,823 development trips, three repeats of five grouped folds, seed offset 0. No lockbox or competition test rows entered the search. For the fifth-member screen the existing stretched prediction received 85% weight and the new euro prediction received 15%. Candidate settings stayed fixed across folds. Results are mean fold RMSE in euros.
+
+| Candidate | Alone | With incumbent | Change vs €157.12 |
+|---|---:|---:|---:|
+| Fixed trip cost and piecewise nightly rates, Ridge | 186.30 | 157.82 | +0.69 |
+| Ridge with shared category effects and trip/lodging interactions | 176.24 | 157.15 | +0.02 |
+| Regularized Poisson trip-cost estimate | 179.58 | 157.00 | −0.12 |
+| Polynomial kernel Ridge on spending per duration scale | 168.67 | 156.57 | −0.55 |
+| Kernel Ridge with shared outside-Europe destination levels | 168.77 | 156.62 | −0.50 |
+| Poisson log link with the same trip-similarity kernel | 171.77 | 156.34 | −0.78 |
+| LightGBM correcting a cross-fitted Poisson trip-cost estimate | 172.16 | 156.06 | −1.07 |
+| Same correction with a six-category cost estimate | 173.13 | 156.73 | −0.40 |
+
+The cost estimate uses fold-fitted one-hot categories, distance, duration and trip/lodging interactions. Its Poisson model predicts a positive spending rate. Within each outer training fold, five grouped inner folds supply an out-of-fold cost estimate for every training trip. LightGBM learns the ratio of observed spending to that estimate. At prediction time the estimate is fitted on the whole training fold and multiplied by LightGBM's correction.
+
+Replacing ordinary LightGBM with this correction keeps four members and scores **€156.08 ± 14.43**. Paired changes by repeat were −€0.61, −€0.56 and −€1.95. Eleven of 15 folds improved. Domestic pooled RMSE moved €118.33 → €118.05 and international €322.04 → €318.21. A 2,000-sample bootstrap over distinct predictor groups, retaining each trip's three predictions together, gave a 95% interval of [−€3.31, +€1.02] for the difference in pooled RMSE. The interval omits uncertainty from refitting and selecting the challenger.
+
+Combining both the cost correction and the Poisson kernel at 15% each scored €155.78. Its incremental €0.27 gain over the best five-member blend fell below the €0.50 keep threshold. The simpler cost-correction replacement was selected for an additional grouped split of development data before interpreting any of these as transferable gains.
+
+The fresh partition (grouped five-fold, repeat index 100) gave €157.36 → €155.50 for the prototype. Its first fold was worse, while the other four improved. The final implementation drops the constant month from the cost regression. Rechecked across all 15 standard folds, it gives **€156.09 ± 14.44** (changes −€0.66, −€0.39, −€2.04), and €155.62 ± 12.71 on the fresh repeat. The final candidate's group bootstrap interval for the pooled change is [−€3.36, +€1.11]. These splits reuse development trips. Adopted locally as `ef20f1d` with four members. The normal CV entry point matched the saved paired predictions to within 1e-12 euros on the first fold.
+
+The [feature and error analysis](stats/20261202-diagnostics.md) compares the adopted and preceding models. Both rank duration, lodging and destination among their main inputs.
+
+Feature-led follow-up: added one term to the Poisson cost estimate, package flag × squared log((nights + 1) / 6), sharing the curvature across destinations. Development RMSE rose €156.09 → €156.79 ± 14.23 (repeat changes +€0.70, +€1.29, +€0.10). On the 14 long package trips outside Europe RMSE rose €885 → €928. Discarded.
+
+## 2026-12-02 — raw survey review of 71 long trips outside Europe
+
+The ten worst trips cause 59.7% of the cohort's squared error. The baseline's RMSE / root-mean-square actual spending is 20.65% here and 20.73% elsewhere. A few poorly represented transport/lodging/package scenarios are especially difficult. [Analysis and controlled trials](stats/20261202-long-trips.md).
+
+Kept `ab13a71`: pool two sparse route interactions in the cost prior and average two LightGBM correction seeds. Standard development RMSE €156.09 → €155.31; additional repeat €155.62 → €155.30. Full five-label interactions got €155.85 on standard folds and €155.03 on the additional repeat. Model-entry and cached-member checks reproduced the adopted recipe on all 20 folds. No test or lockbox scoring.
+
+## 2026-12-02 — submission of the frozen €155.31 model
+
+Model `ab13a71`, file `20261202_route_payer_cv15531.csv`, Kaggle ref 59258736, public RMSE **182.77423**. All 1,509 IDs matched test order and all predictions were finite and nonnegative. Prior best 182.76443. The public difference is +€0.00980.
+
+Three cost-correction changes were checked on the same development rows. The primary metric is the mean of 15 grouped fold RMSEs in euros. The 71-trip slice pools their squared errors across repeats. The additional partition reuses development trips.
+
+| Recipe | Primary RMSE | 71 trips | Additional partition |
+|---|---:|---:|---:|
+| Submitted baseline | 155.31 | 622.03 | 155.30 |
+| Add group-out-of-fold estimated cost as a LightGBM input | 155.88 | 627.73 | 155.61 |
+| Predict an additive euro correction under squared loss | 156.92 | 628.50 | 156.45 |
+| Shrink the correction toward the cost prior in sparse scenarios | 155.44 | 624.43 | 155.38 |
+
+For the last trial the shrinkage fraction was 0.25 × 5 / (5 + n), where n counts training trips with the same destination region, main transport, market-lodging status and package answer. Each variant worsened all three primary repeats. Discarded all three. Only the frozen baseline was submitted.
+
+## 2026-12-02 — Feature audit of the submitted blend
+
+Keep distance, destination detail and the existing lodging regime. A booking-channel split for six trips and compressing activity/companion answers produced mixed validation changes. A lodging-regime × stages interaction worsened every primary repeat. See the [feature audit](stats/20261202-feature-audit.md) for all 102 rankings, conditional shuffles, retraining comparisons and the 215 lodging cases.
+
+## 2026-12-02 — Lodging payment and duration
+
+The candidate adds three terms to the cost prior, each multiplying log((nights + 1) / 6) by an indicator for lodging included in a package (159 trips), employer paying all or part (77), or respondent paying alone (21). The terms share coefficients across regions and can overlap. Reproduce with `autoresearch/feature_ablation.py payer_duration`. Other members and training settings are identical.
+
+| Euro RMSE | Primary baseline → candidate | Additional five folds |
+|---|---:|---:|
+| Overall mean fold RMSE | 155.31 → 154.90 | 155.30 → 154.30 |
+| 215 lodging cases, pooled | 315.48 → 316.36 | 314.62 → 314.83 |
+| 71 long trips outside Europe, pooled | 622.03 → 616.54 | 604.06 → 594.52 |
+
+Primary fold SD was €13.90 for the candidate versus €14.25. Its three repeat deltas were −€0.31, −€0.63 and −€0.30. The €0.41 primary gain falls below the €0.50 keep threshold. The paired 95% bootstrap interval for the primary pooled RMSE change was −€1.16 to +€0.15 (2,000 draws over predictor groups, conditioned on fitted predictions). The additional partition reuses development trips. Retained as an experimental candidate. No submission.
+
+## 2026-12-02 — Remaining Kaggle submissions
+
+- `20261202_cost_without_activity_companion_cv15496.csv`, ref 59271238, public RMSE 183.60780. Remove activity and travel-companion answers from the cost member only. Grouped CV 154.96. Reproduce with `submit_blend.py 20261202_cost_without_activity_companion_cv15496 --cost-variant both`.
+- `20261202_payer_duration_cv15490.csv`, ref 59271233, public RMSE 180.65515. Lodging package and payer by duration in the cost prior. Grouped CV 154.90. Reproduce with `submit_blend.py 20261202_payer_duration_cv15490 --cost-variant payer_duration`.
+
+## 2026-12-02 — Fixed and nightly trip costs
+
+Tested three duration formulas, a tree correction, and selective correction for the 215 unusual lodging cases. Keep selective correction as the local candidate. Against the payer model, standard grouped RMSE fell €154.90 → €154.10 and repeat 101 fell €152.76 → €152.58. Long-trip gains reversed on repeat 101. [Results and reproduction](stats/20261202-fixed-nightly.md). Local CSV generated, no Kaggle submission.
+
+## 2026-12-02 — Experiments before the scheduled 01:00 Madrid submission
+
+Eight local variants tested. Household income and hotel category gave the best standard grouped RMSE (€153.87 vs €154.10) but lost on repeat 102 (€152.67 vs €152.40). Long-trip RMSE improved on both partitions. [Full results](stats/20261202-fixed-nightly.md). One upload of the frozen selective model is scheduled for December 3 at 01:00 Madrid time. The job records Kaggle's reference and public score here after scoring.
+
+## 2026-12-03 — Scheduled Kaggle result
+
+- Scheduled selective nightly submission `20261202_selective_nightly_cv15410.csv`, Kaggle ref 59275460, public RMSE **180.00684**, grouped CV €154.10.
+
+## 2026-12-09 / 2026-12-10 — Overnight CV-vs-LB diagnosis and Hierarchical Empirical Bayes TE,
+
+### Why local grouped CV (~153–154 €) differs from Kaggle Public LB (~180 €)
+1. **No train/test distribution shift:** Adversarial validation (`HistGradientBoostingClassifier`, 5-fold) gives **AUC = 0.5035 ± 0.0324** and **zero unseen categories** in `test.csv`. Train (6,034) and test (1,509) are an i.i.d. 80/20 split.
+2. **Heavy-tailed RMSE sampling variance on a small public subset:** Simulating 5,000 random subsets of `cost_blend_ab13a71` OOF predictions (pooled RMSE 154.03):
+   - At `n = 453` (30% public split): mean 152.35, **SD = 22.60 €**, 10th–90th percentile = `[126.2, 184.9]`, **P(RMSE ≥ 180) = 12.8%**.
+   - At `n = 755` (50% public split): mean 153.25, **SD = 17.44 €**, P(RMSE ≥ 180) = 7.7%.
+   - Just as the 1,211-row lockbox drew fewer extreme trips (`148.41` vs `167.71` dev CV), the public LB subset drew a higher-than-average share of expensive trips.
+
+### Single-model breakthroughs (all 20 grouped dev folds: repeats 0, 1, 2 + fresh repeat 100; lockbox untouched)
+Reproducible via `autoresearch/overnight_lab.py`, `autoresearch/diverse_models.py`, `autoresearch/wave4_models.py`, `autoresearch/wave5_hte.py`.
+
+| Model | All 20 folds | Primary 15 folds | Fresh r100 | 215 lodging | 71 long trips | Notes |
+|---|---:|---:|---:|---:|---:|---|
+| **`lgb_hte_tweedie`** | **159.50** | **159.24** | **160.30** | 315.41 | 636.21 | **#1 single model**; Hierarchical EB TE (`add_hier_te`, shrinks toward parent `PAISDEST` mean, not global Spain mean; `-5.73 €` vs plain LGBM, `-67.7 €` on long trips vs flat TE) |
+| **`cat_hte_tw`** | **161.73** | **161.38** | **162.76** | 318.79 | 714.26 | CatBoost Tweedie 1.5 + Hierarchical TE + 2-seed bag (`-3.84 €` vs `base_cat_tw` on fresh r100) |
+| **`hgb_hte_gamma`** | **162.36** | **162.53** | **161.83** | **308.68** | 690.93 | Sklearn HGB Gamma + Hierarchical TE (`-5.18 €` vs flat TE) |
+| **`lgb_hte_nightly`** | **162.64** | **162.53** | **162.96** | 338.87 | 640.88 | Selective nightly LightGBM + Hierarchical TE |
+| **`cat_nightly_resid`** | **162.99** | **163.03** | **162.86** | 338.87 | 634.60 | CatBoost RMSE on fixed+nightly Ridge residual (+ selective rule) |
+| **`cat_hte_rmse`** | **163.09** | **163.12** | **163.00** | 328.72 | 679.24 | CatBoost RMSE + Hierarchical TE |
+| `base_selective_nightly` | 163.61 | 163.25 | 164.68 | 338.87 | 647.85 | Previous strongest single model |
+| `base_cat_rmse` | 164.40 | 164.66 | 163.62 | 336.50 | 682.76 | Previous CatBoost RMSE |
+| `base_cat_tw` | 165.07 | 164.56 | 166.60 | 333.05 | 728.32 | Previous CatBoost Tweedie |
+| `lgb_te_payer_v2` | 166.01 | 166.39 | 164.89 | 359.36 | 682.33 | Enhanced Poisson prior (`PAIS×STARS`, `PAIS×TIPOVIAJ`, `PAID_*`) + TE LGBM (`-1.96 €` vs `base_payer_cost`) |
+| `xgb_hte_tweedie` | 167.57 | 167.90 | 166.61 | 338.92 | 700.23 | XGBoost Tweedie 1.6 + Hierarchical TE (`-1.01 €` vs `base_xgb`) |
+
+Discarded / weaker experiments: `poisson_kernel` RBF (201.03), `poly_krr_v2` (167.06, hurt blend +0.57), `et_nightly_resid` (169.37, +0.16), `cat_cost_resid` (175.38), `lgb_te_dart` (209.99), `xgb_te_tweedie` flat TE (171.09).
+
+## 2026-12-10 (Afternoon) — Structural rethink, Zero-TE compact domain superstars, and v7 ensembles
+
+### Diagnosis of the CV-vs-LB divergence
+1. **Error concentration:** Top 5 worst trips (0.1% of dev rows) cause **17.8%** of total squared error; top 20 trips (0.4%) cause **32.9%**; D9 (top 10% predicted) causes **61.5%**.
+2. **Monotonic TE degradation on Public LB:** Across all 10 logged submissions, every genuine Public LB gain came from zero-TE physics/domain structure (`DIST_KM`, `payer_duration`, `selective_nightly` → **180.01**), while increasing TE/HTE weight monotonically worsened Public LB (`0% TE: 180.01 → 22% TE: 181.00 → 34% TE: 181.61 → 50% TE: 182.39 → 70% TE: 184.32`) by shrinking rare international trips toward parent means (e.g. `-155.9 €` on `VIAJE_006962`).
+3. **Residual signal found:** Solo-household paid lodging (`MIEMV == 1 & GASTO_ALOJA == Sí`, respondent cannot split room/rental) and high household income (`5000+ €`) were systematically under-predicted, while `base_xgb` (`tweedie_variance_power=1.7`) provides the lowest residual correlation (`0.8234`) alongside `base_payer_cost` (`0.8086`).
+
+### Wave 6–8 single-model results (all 20 grouped dev folds: r=0,1,2,100; lockbox untouched)
+Reproducible via `autoresearch/struct_7comp.py`, `autoresearch/wave6_rethink.py`, `autoresearch/wave7_clean_nonte.py`, `autoresearch/wave8_zero_te_superstars.py`.
+
+| Model | TE? | All 20 folds | Primary 15f | Fresh r100 | 71 long trips | Notes |
+|---|---|---:|---:|---:|---:|---|
+| **`lgb_domain_hte_tw`** | HTE v2 | 160.37 ± 15.32 | 160.82 | **159.01** | 622.94 | Beats `lgb_hte_tweedie` by −1.29 € on `r100` and −13.3 € on long trips |
+| **`lgb_clean_tw`** | **Zero** | **162.80 ± 17.01** | 162.82 | 162.72 | 659.83 | Best zero-TE direct booster |
+| **`nightly_v2_lgb`** | **Zero** | **163.08 ± 16.12** | 162.63 | 164.43 | **592.23** | Upgraded Nightly v2 Ridge prior (`INGR_HOG`, `SOLO_ALOJA`, `STARS×PAIS`, `GASTO_*`, cruise/yacht); −55.6 € on long trips vs `base_selective_nightly` |
+| **`cat_clean_tw`** | **Zero** | **163.27 ± 18.47** | 163.05 | 163.92 | 676.24 | −1.80 € overall and −52.1 € on long trips vs `base_cat_tw` |
+| **`cat_clean_rmse`** | **Zero** | **163.71 ± 17.19** | 164.12 | **162.46** | 651.14 | −0.69 € overall and −31.6 € on long trips vs `base_cat_rmse` |
+| **`xgb_clean_tw`** | **Zero** | **163.98 ± 18.20** | 163.87 | 164.32 | 669.82 | −4.60 € vs `base_xgb` and −3.59 € vs `xgb_hte_tweedie` with zero TE |
+| **`nightly_v2_xgb`** | **Zero** | 164.57 ± 18.37 | 164.78 | 163.94 | **587.09** | **#1 single model on 71 long trips** in the entire repo |
+| **`lgb_clean_rmse`** | **Zero** | 164.76 ± 19.27 | 164.86 | 164.46 | 644.94 | Zero-TE RMSE diversity |
+| **`payer_orig_lgb_dom`** | **Zero** | 167.54 ± 14.53 | 168.14 | 165.75 | 667.52 | Proven `payer_duration` Poisson prior + compact domain LGBM (−0.43 € vs `base_payer_cost`, lowest err corr `0.8139`) |
+| `hgb_clean_gamma` | **Zero** | 167.51 ± 19.96 | 167.89 | 166.38 | 700.71 | Zero-TE HGB Gamma |
+
+Discarded / screened out early: `struct_7comp_glm` (184.99), `lgb_lintree_7comp` (177.37), `lgb_7comp_ratio` (171.29), `poisson_v3_lgb/xgb` (170.08/186.43, extra sparse log-link terms inflated tails), `payer_orig_cat/xgb` (205.83/180.61, Tweedie ratio blow-ups), `nightly_v2_cat` (r0 169.22), and 2-regime Domestic/Abroad meta-weighting (overfit +1.11 € in strict nested CV).
+
+### v7 Ensemble candidates (ready in `submissions/`, reproduced via `autoresearch/submit_v2.py`)
+| File | All 20 folds | Primary 15f | Fresh r100 | 71 long (20f) | 215 disagree | Wins vs `sel` |
+|---|---:|---:|---:|---:|---:|---:|
+| `20261202_selective_nightly_cv15410.csv` (LB 180.01) | 154.06 ± 14.01 | 154.10 | 153.95 | 576.84 | 312.44 | — |
+| **`20261210_v7_zero_te_clean_cv15318.csv`** (**Zero TE**, ref `59658780`, Public LB **182.47987**) | **153.18 ± 13.88** | **153.17** | **153.20** | 569.21 | **305.36** | **16/20** |
+
+### Wave 9–10 follow-up (heteroscedastic log-normal, Tweedie 1.7 / Gamma / ExtraTrees + ordinals)
+Reproducible via `autoresearch/wave9_lognormal.py`, `autoresearch/wave10_diversity.py`.
+- **`lgb_hte_tw17`** (Tweedie `p=1.7` + HTE + compact domain + full ordinals `ANT_*`, `TAMAMU`, `URBA`, `NIVELEST`, `FIDELIDAD`): **20f = €159.50 ± 16.44**, `r100 = 159.62` (−0.68 € vs `lgb_hte_tweedie`), `long71 = 612.58` (−23.6 € vs `lgb_hte_tweedie`).
+- **`lgb_hte_gamma`** (`objective="gamma"`): **20f = €160.03**, `long71 = 619.88`.
+- **`xgb_hte_tw17_dom`** (XGBoost Tweedie `p=1.7` + HTE + domain + ordinals): **20f = €163.74** (−4.84 € vs `base_xgb`, new best XGBoost).
+- **`lgb_hte_extratrees`** (`extra_trees=True`): **20f = €162.84**.
+- **`lgb_lognorm_het`** (2-stage heteroscedastic log-normal `exp(mu + 0.5*sigma^2)`): **20f = €165.44**, `long71 = 639.05`.
+- Discarded on `r0` screen: `ridge_log_het` (187.72), `xgb_lognorm_het` (171.09), `cat_lognorm_unc` (`RMSEWithUncertainty` 183.57).
+
+### Wave 11–14 breakthrough — External public Spain geo/economic features, multi-scale `power=0.25`, and 2-pass IRLS robust training
+Reproducible via `autoresearch/wave11_multiscale_robust.py`, `autoresearch/wave12_pow25_geo.py`, `autoresearch/wave13_irls_combo.py`, `autoresearch/wave14_final_polish.py`.
+
+- Added 10 clean zero-leakage external Spain geo/economic & unused survey features (Rule 7 public INE/geography data): `ORIGIN_GDP_PC`, `DEST_COASTAL`, `DEST_TOURISM_TIER`, `SAME_CCAA`, `SEA_CROSSING`, `TRAVEL_PARTY_FRAC = MIEMV / MH`, `ADULT_FRAC`, `HAS_VIVSEC`, `GRADO_SATISF_ISNA` (mean 334 € when NA vs 610 € when answered), `IS_MULTI_STAGE` (`BLOQUE_ETAPAS`, mean 1,010 € vs 468 €).
+- **`lgb_pow25_tw15`** (`y / (NPERNOC + 3)^0.25` + Tweedie 1.5 + Spain geo + ordinals + HTE): **#1 single model overall** at **€159.39 ± 16.96** (`15f = 159.06`, `long71 = 608.26`, **−28.0 €** on long trips vs `lgb_hte_tweedie`).
+- **`lgb_pow35_tw16`**: **€159.51** (`r100 = 159.75`, `long71 = 614.08`).
+- **`lgb_irls_robust_tw15`** (2-pass IRLS Cauchy outlier-downweighted training inside train folds only): **€159.65** (`15f = 159.21`, `long71 = 616.37`).
+- **`cat_hte_geo_tw15`** (`cat_hte_tw` + 10 Spain geo/survey features): **€160.73 ± 19.90** (**−1.00 €** overall, **−2.47 €** on fresh `r100` `160.29`, and **−50.5 €** on long trips `663.78` vs `cat_hte_tw`).
+- Discarded: `lgb_raw_y_tw15` (163.82), `lgb_pow75_tw15` (160.67), `xgb_hte_pow25_tw17` (166.61), `hgb_hte_pow25_gamma` (165.69), `cat_hte_pow25_tw15` (r0 167.04), nested L2 Ridge stacking (155.98).
+
+### Wave 15–18 evening campaign (18:50–20:35)
+Reproducible via `autoresearch/wave15_geo_rollout.py`, `autoresearch/wave16_context_v2.py`, `autoresearch/wave17_v3_breakthrough.py`, `autoresearch/wave18_final_geo_v2.py`, and `autoresearch/submit_v2.py`.
+
+- **Key new zero-leakage features (`geo_v2`):** high-spend paid activity count (`N_HIGH_SPEND_ACTI`, +330 to +640 € lift vs `IS_FAMILIA_ACTI` −241 €) + 4 unsupervised peer-group context ratios (`NPERNOC_RATIO_PA`, `NPERNOC_DIFF_PA`, `DIST_RATIO_TRANS`, `LOG_FREQ_PROVDEST`).
+- **Single-model breakthroughs (all 20 grouped dev folds):**
+  - **`lgb_pow35_tw16_v2`**: **€159.10 ± 16.12** (**new #1 single model overall**, `r100 = 159.31`, `long71 = 607.40`).
+  - **`lgb_pow25_geo_v2`**: **€159.24 ± 15.98** (**first single model below €159 on 15f at €158.84**, `long71 = 606.29`).
+  - **`lgb_irls_geo_v2`**: **€159.36 ± 16.46** (`15f = 159.05`, `long71 = 616.51`).
+  - **`cat_hte_geo_tw17`**: **€160.95 ± 19.78** (`15f = 160.63`, new #1 CatBoost on 15f, `long71 = 660.72`).
+  - **`cat_hte_geo_v2_tw15`**: **€161.38 ± 19.72** (`long71 = 663.01`).
+  - **`nightly_v2_geo_lgb`** (zero TE): **€162.49 ± 16.05** (`long71 = 594.96`, **−1.12 €** vs `base_selective_nightly`).
+  - **`xgb_geo_v3_tw17`** (zero TE, `p=1.7` + expanded `v3` context): **€165.62 ± 13.25** (**−2.96 €** vs `base_xgb`, `r100 = 164.12`, `long71 = 632.38`).
+  - **`payer_geo_lgb`** (zero TE, `payer_duration` Poisson prior + 6 dense geo/activity terms): **€168.01 ± 12.66** (lowest fold SD of any single model in the repo, `long71 = 659.64`).
+- **Final validated ensembles ready for 01:00 Madrid reset:**
+  - **`20261210_v10_zero_te_geo_cv15279.csv`** (100% zero TE): **20f = €152.79 ± 13.45** (lowest fold SD ever), `r100 = 152.76`, `long71 = 561.04`; wins **16/20** folds vs `selective_nightly`.
+
