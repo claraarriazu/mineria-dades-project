@@ -7,7 +7,9 @@ Operational handoff for continuing the **ETR Travel Spending Prediction Challeng
 ## 1. Current State (as of 2026-12-13 09:00 CET)
 
 ### Kaggle Leaderboard & Daily Quota
-- **Daily quota (2026-12-13):** **4 of 5 submissions remaining today** (resets `01:00 CET`). Only Sub #1 (`ref 59788519`) was spent overnight.
+- **Daily quota (2026-12-13):** **3 of 5 submissions remaining today** (resets `01:00 CET`). Two overnight/early-morning submissions were tested: Sub #1 (`v26_grand_full`, ref `59788519`, Public LB `181.78162`) and Sub #2 (`v26_src_pure_full`, ref `59796781`, **Public LB `178.41583`**, beating `v24_grand` `181.56` by `-3.14 €`!).
+
+> **Repository layout:** Active pipeline, features, CV, and frozen `v26` recipes live in `src/` and `experiments/recipes/v26_*.json`; `autoresearch/` is kept read-only as the historical log and for Rule 13 reproducibility of `autoresearch/submit_v2.py` (`v26_leg`).
 
 ### Tonight's Breakthroughs (Course-Aligned, Strictly Group-Nested CV)
 The pipeline in `src/` uses trees, linear and spline GLMs, kernels and KNN. Evaluated apples-to-apples under **strictly group-nested 4-repeat 20-fold CV** (`P_tr` stacked over all 4 repeats strictly disjoint from outer validation `va` groups in `src/evaluate_v25.py`):
@@ -15,7 +17,7 @@ The pipeline in `src/` uses trees, linear and spline GLMs, kernels and KNN. Eval
 | Ensemble | Members & Setup | Strictly Nested 20f CV | Unseen `r100` | Max Fold | Pooled OOF | Fold Wins vs `v24_grand_pool` | 89-col (`no-TIPOVIAJ`) | Public LB |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `v24_grand_pool` (baseline) | 13 (`v24_lean6` + `leg7`) | `150.01 ± 13.64` | `149.85` | `174.62` | `148.82` | — | — | `181.55757` (`59775059`)* |
-| **`v26_src_pure`** | 7 clean `src/` models, `tailcal=OFF`, `mix-full=1.0` | **`148.72 ± 12.46`** | **`148.28`** | **`171.31`** | **`147.39`** (`-1.429`) | **12 / 20** | **`148.81`** (`r100=148.30`) | Built locally (not uploaded yet) |
+| **`v26_src_pure`** | 7 clean `src/` models, `tailcal=OFF`, `mix-full=1.0` | **`148.72 ± 12.46`** | **`148.28`** | **`171.31`** | **`147.39`** (`-1.429`) | **12 / 20** | **`148.81`** (`r100=148.30`) | **`178.41583`** (`59796781`) |
 | **`v26_grand`** | 9 (`5 src` + `4 leg`), `tailcal=OFF`, `mix-full=1.0` | **`148.28 ± 12.54`** | **`147.59`** | **`169.68`** | **`146.97`** (`-1.846`) | **17 / 20** | **`148.44`** (`r100=147.60`) | `181.78162` (`59788519`) |
 
 *\*Note: `59775059` (`v24_grand_45_55`) used fixed r0..2 weights and 5-fold bagging + 2p tailcal (`149.21` reported on r0..2 fit); `v24_grand_pool` above is its honest strictly-nested apples-to-apples counterpart (`150.01`).*
@@ -125,7 +127,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2 uv run --locked --extra xgboost --with 
 
 ## 5. Recommended Next Steps at 10:00 CET
 
-1. **Consider uploading `v26_src_pure_full_cv14872.csv` (using 1 of the 4 remaining submissions):** It has `148.72` strictly nested CV (`pool=147.39`), **`lux = 589.2`** (`-94.7 €` vs `v24_grand_pool`), `top15_mean = 3417.0` (`max = 4478.6`, noticeably stronger upper tail than `v26_grand` `3388.9`), and zero legacy code dependencies.
+1. **Build directly on `v26_src_pure` (`178.41583` Public LB, `148.72` CV):** Now proven both on strictly nested CV (`148.72`, `lux = 589.2`) AND on the Public LB (`178.41583`, `-3.14 €` ahead of `v24_grand` — drop the legacy `leg:` blend weight drag!).
 2. **Break the `0.985` Ridge-residual correlation cluster:** Build genuinely orthogonal non-`CleanNightly` residual baselines (e.g., Tweedie GLM or Spline-Huber GLM baseline + LGBM/CatBoost residual on top) — currently all `resid_wls` models share ~0.99 residual correlation because they subtract the same `CleanNightly + Payer` offset.
 3. **Target high-spend residual interaction EDA (`y >= 2000`):** Focus specifically on `GASTO_BIENDUR == Sí` (`bien = 542–589`), `Vivienda completa`, and missing `GRADO_SATISF` on high-income trips.
 4. **Update `.Rmd` course deliverables (`notebooks/`):** Port the verified EDA/encoding fixes (`TAMAMU` whitespace, `lodging_regime_v3` luxury vessels, `"No informado"` vs structural missingness, grouped CV with 89-col `no-TIPOVIAJ` check) into the Spanish `.Rmd` course reports.

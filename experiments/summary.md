@@ -251,7 +251,7 @@ Total logged runs: **196** (all evaluated strictly on the 4,823 grouped dev rows
 | Run ID | Family | Folds | Train RMSE | Val RMSE | Overfit Gap | Fold SD | Max Fold | Long71 | Top >=3.5k Bias | Best Iter | Time (s) | Notes |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
 | `v26_grand_full` | Ensemble | 20 | — | **148.28** | — | 12.54 | 169.68 | 518.80 | -511.8 | — | 434.3 | 9 models (5 src + 4 leg), 100% full-train multi-seed, tailcal=OFF, strictly nested 20f=148.28+/-12.54, OOS r100=147.59, maxF=169.68, pool=146.97, 89-col=148.44, 17/20 fold wins vs v24_grand_pool, Kaggle ref 59788519 Public LB 181.78162 |
-| `v26_src_pure_full` | Ensemble | 20 | — | **148.72** | — | 12.46 | 171.31 | 520.81 | -517.5 | — | 468.4 | 7 clean src/ models, zero legacy, 100% full-train multi-seed, tailcal=OFF, strictly nested 20f=148.72+/-12.46, OOS r100=148.28, maxF=171.31, pool=147.39, lux=589.2, 89-col=148.81, built locally in submissions/ (not yet uploaded, 4/5 daily quota preserved) |
+| `v26_src_pure_full` | Ensemble | 20 | — | **148.72** | — | 12.46 | 171.31 | 520.81 | -517.5 | — | 468.4 | 7 clean src/ models, zero legacy, 100% full-train multi-seed, tailcal=OFF, strictly nested 20f=148.72+/-12.46, OOS r100=148.28, maxF=171.31, pool=147.39, lux=589.2, top15_mean=3417.0, 89-col=148.81, Kaggle ref 59796781 Public LB 178.41583 (#1 LB!) |
 
 ## v26_screen
 
