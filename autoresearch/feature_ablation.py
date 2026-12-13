@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from unittest.mock import patch
 
 import numpy as np
+from scipy.sparse import hstack
 
 import cat
 import cost_offset
@@ -40,6 +41,34 @@ def other_members(train, target, validation):
     return members
 
 
+def payer_duration_design(original):
+    """Add three region-pooled duration slopes to the existing sparse cost design."""
+    def design(trips, categories, fixed, slopes):
+        base = original(trips, categories, fixed, slopes)
+        payment = np.column_stack([
+            trips.PAQ_ALOJA.eq("Sí"),
+            trips.PAGO_ALOJA.isin(["Empresa", "Empresa e informante"]),
+            trips.PAGO_ALOJA.eq("Informante"),
+        ])
+        duration = np.log((trips.NPERNOC.to_numpy()[:, None] + 1) / 6)
+        return hstack([base, payment * duration], format="csr")
+    return design
+
+
+def budget_duration_design(original):
+    """Allow observed income and hotel-rating levels to change the spending-duration slope."""
+    payer = payer_duration_design(original)
+
+    def design(trips, categories, fixed, slopes):
+        base = payer(trips, categories, fixed, slopes)
+        duration = np.log((trips.NPERNOC.to_numpy()[:, None] + 1) / 6)
+        levels = dict(zip(fixed.feature_names_in_, fixed.categories_, strict=True))
+        indicators = [categories[col].eq(level).to_numpy() for col in ["INGR_HOG", "NESTR_PPAL"]
+                      for level in levels[col] if level != "NA"]
+        return hstack([base, np.column_stack(indicators) * duration], format="csr")
+    return design
+
+
 def changed_cost(train, target, validation, groups, mode):
     """Fit the cost member with one input change, retaining the original inner-fold groups."""
     categories = cost_offset.trip_categories
@@ -60,6 +89,9 @@ def changed_cost(train, target, validation, groups, mode):
         stack.enter_context(patch.object(prepare, "make_groups", return_value=groups))
         if mode in ("interactions", "booking", "stages"):
             stack.enter_context(patch.object(cost_offset, "trip_categories", change_categories))
+        designs = {"payer_duration": payer_duration_design, "budget_duration": budget_duration_design}
+        if mode in designs:
+            stack.enter_context(patch.object(cost_offset, "design", designs[mode](cost_offset.design)))
         if mode == "distance":
             for module in (trees, cost_offset):
                 stack.enter_context(patch.object(module, "dist_km", lambda x: np.full(len(x), np.nan)))
@@ -68,7 +100,7 @@ def changed_cost(train, target, validation, groups, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["activities", "companions", "both", "compress", "distance", "booking", "interactions", "stages"])
+    parser.add_argument("mode", choices=["activities", "companions", "both", "compress", "distance", "booking", "interactions", "stages", "payer_duration"])
     parser.add_argument("--repeats", type=int, nargs="+", default=[0, 1, 2, 100])
     parser.add_argument("--whole-blend", action="store_true", help="Remove both flag blocks from every member.")
     args = parser.parse_args()

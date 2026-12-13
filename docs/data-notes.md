@@ -52,10 +52,11 @@ The missingness pattern is nearly identical between train and test. The "only ap
 
 **Most missing values are structural.** They mean "not applicable", for example star rating when the trip wasn't in a hotel. Encode them as their own category, such as `"NA"` or `"No aplica"`, rather than imputing a mode.
 
-## Repeated rows (possible leak, pending report to teaching staff)
+## Repeated rows (verified with teaching staff: allowed, grouped CV required)
 - Checked 13 Oct 2026: train has 260 groups of rows that are identical in all 92 predictors (683 rows). In 259 of them the target is identical to the cent.
 - **179 test rows (11.9%) are identical to a train row** in all predictors. This was confirmed with two methods (`merge` and a pasted key). Test also has 33 rows repeated within test.
-- Don't use this to predict test (rule 6). Use grouped K-fold with identical-predictor rows as groups, or CV will be optimistic.
+- Checked 12–13 Dec 2026: relaxing only `TIPOVIAJ` (89 non-constant predictors, keeping all 7 categorical levels distinct on person+trip) adds +37 recurring-trip matches in test (`216 / 1509 = 14.31%` total). Hashing the 17 respondent/household columns (`SEXO`, `EDAD`, `CCAA_RESIDENCIA`, `TAMAMU`, `URBA`, `PAISNAC`, `NACION`, `PAISNACIO`, `ECIVIL`, `CONV`, `NIVELEST`, `RELAECON`, `SITPROF`, `TIPHOGAR`, `MH`, `VIVSEC`, `INGR_HOG`) matches `695 / 1509` (`46.1%`) test rows sharing a respondent fingerprint with train, and `225 / 1509` test rows matching train on `person(17) + trip_core(8)` (`PAISDEST`, `CCAADEST`, `PROVDEST`, `NPERNOC`, `ALOJAPRIN`, `TRANSPRIN`, `PAQUETE`, `MIEMV`).
+- Even though the instructor confirmed exploiting repeated survey entries is permitted, we keep **strict grouped K-fold CV (`make_groups`)** for all model development and verify with an 89-column (`no-TIPOVIAJ`) grouped check, saving generalized raw predictions separately from any optional `--exact-match-knn` output.
 
 ## Data quirks
 - `RESERV_TRANSP` contains a typo straight from the source: `"travñes"` instead of `"través"`. It's harmless, but don't "fix" it in only one dataset.

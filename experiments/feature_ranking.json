@@ -1,0 +1,654 @@
+[
+  {
+    "feature": "OOF_NIGHTLY_RATE",
+    "score": 21.6612
+  },
+  {
+    "feature": "OOF_NIGHTLY_LOG",
+    "score": 10.823293
+  },
+  {
+    "feature": "HTE_PAIS_ALOJA_GA",
+    "score": 4.069755
+  },
+  {
+    "feature": "HTE_CCAA_ALOJA",
+    "score": 1.371266
+  },
+  {
+    "feature": "HTE_TRIP_REG",
+    "score": 0.842612
+  },
+  {
+    "feature": "DIST_KM",
+    "score": 0.628322
+  },
+  {
+    "feature": "TRANSPRIN",
+    "score": 0.411461
+  },
+  {
+    "feature": "EDAD_DIFF_MOTIV",
+    "score": 0.366176
+  },
+  {
+    "feature": "NPERNOC_RATIO_PA",
+    "score": 0.363855
+  },
+  {
+    "feature": "TRIP_REGIME",
+    "score": 0.267725
+  },
+  {
+    "feature": "MH",
+    "score": 0.230332
+  },
+  {
+    "feature": "HTE_ALOJA",
+    "score": 0.213719
+  },
+  {
+    "feature": "PROVDEST",
+    "score": 0.210257
+  },
+  {
+    "feature": "LOG_FREQ_TRIP_REG",
+    "score": 0.197644
+  },
+  {
+    "feature": "EDAD",
+    "score": 0.171687
+  },
+  {
+    "feature": "LODGING_REGIME",
+    "score": 0.169545
+  },
+  {
+    "feature": "INGR_PER_CAPITA",
+    "score": 0.163532
+  },
+  {
+    "feature": "SAME_CCAA",
+    "score": 0.137084
+  },
+  {
+    "feature": "OUT_EU_NO_KIDS",
+    "score": 0.127006
+  },
+  {
+    "feature": "ALOJAPRIN",
+    "score": 0.124237
+  },
+  {
+    "feature": "NIVELEST_ORD",
+    "score": 0.122595
+  },
+  {
+    "feature": "NPERNOC",
+    "score": 0.113712
+  },
+  {
+    "feature": "ANT_MAX_LOGDAYS",
+    "score": 0.111095
+  },
+  {
+    "feature": "OUT_EU_PAQ",
+    "score": 0.107252
+  },
+  {
+    "feature": "NPERNOC_DIFF_PA",
+    "score": 0.105432
+  },
+  {
+    "feature": "NPERNOC_RATIO_PROV",
+    "score": 0.105385
+  },
+  {
+    "feature": "NPERNOC_RATIO_PT",
+    "score": 0.094235
+  },
+  {
+    "feature": "ABROAD_BIZ_SCORE",
+    "score": 0.090023
+  },
+  {
+    "feature": "IS_FAMILIA_ACTI",
+    "score": 0.080371
+  },
+  {
+    "feature": "CCAA_RESIDENCIA",
+    "score": 0.076563
+  },
+  {
+    "feature": "GASTO_BIENDUR",
+    "score": 0.076112
+  },
+  {
+    "feature": "NIVELEST",
+    "score": 0.067225
+  },
+  {
+    "feature": "MOTIV",
+    "score": 0.059676
+  },
+  {
+    "feature": "STARS_X_NIGHTS",
+    "score": 0.059316
+  },
+  {
+    "feature": "ANT_ALOJA_LOGDAYS",
+    "score": 0.054406
+  },
+  {
+    "feature": "MIEMV",
+    "score": 0.052724
+  },
+  {
+    "feature": "LOW_COST",
+    "score": 0.049129
+  },
+  {
+    "feature": "DIST_RATIO_TRANS",
+    "score": 0.047489
+  },
+  {
+    "feature": "LOG_DIST_KM",
+    "score": 0.045388
+  },
+  {
+    "feature": "PAID_LODG_NIGHTS",
+    "score": 0.041506
+  },
+  {
+    "feature": "SEXO",
+    "score": 0.040657
+  },
+  {
+    "feature": "N_GASTO_DIFF_ALOJA",
+    "score": 0.040063
+  },
+  {
+    "feature": "HTE_PROV",
+    "score": 0.038003
+  },
+  {
+    "feature": "RARE_BIENDUR",
+    "score": 0.036725
+  },
+  {
+    "feature": "N_GASTO",
+    "score": 0.034754
+  },
+  {
+    "feature": "RESERV_ALOJA",
+    "score": 0.033744
+  },
+  {
+    "feature": "ACTI_NAVEGA",
+    "score": 0.029718
+  },
+  {
+    "feature": "OUT_EU_SENDER",
+    "score": 0.029593
+  },
+  {
+    "feature": "PAQ_ACT",
+    "score": 0.029189
+  },
+  {
+    "feature": "MIEMV_15MAS",
+    "score": 0.028491
+  },
+  {
+    "feature": "ACTI_FAMILIA",
+    "score": 0.028444
+  },
+  {
+    "feature": "ANT_TRANSP",
+    "score": 0.027522
+  },
+  {
+    "feature": "CCAADEST",
+    "score": 0.026408
+  },
+  {
+    "feature": "PAGO_TRANS",
+    "score": 0.026311
+  },
+  {
+    "feature": "ACTI_SENDER",
+    "score": 0.022448
+  },
+  {
+    "feature": "ANT_PAQ_LOGDAYS",
+    "score": 0.02224
+  },
+  {
+    "feature": "NACION",
+    "score": 0.020976
+  },
+  {
+    "feature": "INGR_MID",
+    "score": 0.02047
+  },
+  {
+    "feature": "ABROAD_PAQ_3M",
+    "score": 0.020221
+  },
+  {
+    "feature": "PAQUETE",
+    "score": 0.019657
+  },
+  {
+    "feature": "STARS_NUM",
+    "score": 0.019563
+  },
+  {
+    "feature": "VIAJA_PAREJA",
+    "score": 0.016104
+  },
+  {
+    "feature": "TIPHOGAR",
+    "score": 0.015854
+  },
+  {
+    "feature": "RESERV_TRANSP",
+    "score": 0.015562
+  },
+  {
+    "feature": "PAGO_ALOJA",
+    "score": 0.015021
+  },
+  {
+    "feature": "ANT_TRANSP_LOGDAYS",
+    "score": 0.01501
+  },
+  {
+    "feature": "INGR_HOG",
+    "score": 0.014471
+  },
+  {
+    "feature": "TIPOVIAJ",
+    "score": 0.014444
+  },
+  {
+    "feature": "GASTO_PAQ",
+    "score": 0.014279
+  },
+  {
+    "feature": "ACTI_CIUDADES",
+    "score": 0.013686
+  },
+  {
+    "feature": "GRADO_SATISF",
+    "score": 0.012986
+  },
+  {
+    "feature": "N_ACTI_PER_DAY",
+    "score": 0.01274
+  },
+  {
+    "feature": "ABROAD_AREASNATU",
+    "score": 0.012319
+  },
+  {
+    "feature": "ECIVIL",
+    "score": 0.012147
+  },
+  {
+    "feature": "FIDELIDAD_NUM",
+    "score": 0.011992
+  },
+  {
+    "feature": "ANT_PAQ",
+    "score": 0.011805
+  },
+  {
+    "feature": "RARE_5STAR",
+    "score": 0.011742
+  },
+  {
+    "feature": "ORIGIN_GDP_PC",
+    "score": 0.011548
+  },
+  {
+    "feature": "IS_SOLO_HH",
+    "score": 0.010985
+  },
+  {
+    "feature": "VIVSEC",
+    "score": 0.010898
+  },
+  {
+    "feature": "ABROAD_VIVSEC",
+    "score": 0.010846
+  },
+  {
+    "feature": "URBA",
+    "score": 0.010644
+  },
+  {
+    "feature": "PROV_AUG_ADR",
+    "score": 0.009146
+  },
+  {
+    "feature": "PAISDEST",
+    "score": 0.008701
+  },
+  {
+    "feature": "ACTI_COMPRAS",
+    "score": 0.008162
+  },
+  {
+    "feature": "TRAVEL_PARTY_FRAC",
+    "score": 0.007819
+  },
+  {
+    "feature": "GASTO_BAREST",
+    "score": 0.007793
+  },
+  {
+    "feature": "ABROAD_FAMILIA",
+    "score": 0.00753
+  },
+  {
+    "feature": "NESTR_PPAL",
+    "score": 0.007181
+  },
+  {
+    "feature": "FIDELIDAD_DEST",
+    "score": 0.007142
+  },
+  {
+    "feature": "ACTI_PLAYA",
+    "score": 0.007122
+  },
+  {
+    "feature": "GASTO_ALOJA",
+    "score": 0.006939
+  },
+  {
+    "feature": "SEA_CROSSING",
+    "score": 0.006924
+  },
+  {
+    "feature": "SOLO_PAID_LODG",
+    "score": 0.006914
+  },
+  {
+    "feature": "ACTI_GASTRO",
+    "score": 0.006506
+  },
+  {
+    "feature": "RELAECON",
+    "score": 0.006165
+  },
+  {
+    "feature": "ACTI_AREASNATU",
+    "score": 0.006087
+  },
+  {
+    "feature": "ANT_ALOJA",
+    "score": 0.005844
+  },
+  {
+    "feature": "ADULT_FRAC",
+    "score": 0.005833
+  },
+  {
+    "feature": "GASTO_ACT",
+    "score": 0.005823
+  },
+  {
+    "feature": "PAGO_MANUT",
+    "score": 0.005275
+  },
+  {
+    "feature": "TAMAMU_ORD",
+    "score": 0.00507
+  },
+  {
+    "feature": "PAQ_ALOJA",
+    "score": 0.00491
+  },
+  {
+    "feature": "MH_SOLO",
+    "score": 0.00483
+  },
+  {
+    "feature": "SITPROF",
+    "score": 0.004697
+  },
+  {
+    "feature": "SATISF_NA",
+    "score": 0.004617
+  },
+  {
+    "feature": "VIAJA_OTROSFAMILIARES",
+    "score": 0.004558
+  },
+  {
+    "feature": "LOG_FREQ_PROVDEST",
+    "score": 0.004243
+  },
+  {
+    "feature": "GASTO_RESTO",
+    "score": 0.004045
+  },
+  {
+    "feature": "IS_RESTO_MUNDO_LONG",
+    "score": 0.00391
+  },
+  {
+    "feature": "VIAJA_SOLO",
+    "score": 0.003541
+  },
+  {
+    "feature": "ACTI_DIVER",
+    "score": 0.003523
+  },
+  {
+    "feature": "PAQ_TRANSP",
+    "score": 0.0033
+  },
+  {
+    "feature": "N_ACTI",
+    "score": 0.003235
+  },
+  {
+    "feature": "URBA_ORD",
+    "score": 0.003087
+  },
+  {
+    "feature": "IS_ISLAND_DEST",
+    "score": 0.002688
+  },
+  {
+    "feature": "PPAL_TRANSP_PAQ",
+    "score": 0.002489
+  },
+  {
+    "feature": "ACTI_VISITASCULTU",
+    "score": 0.002444
+  },
+  {
+    "feature": "ACTI_CONGRESOS",
+    "score": 0.002363
+  },
+  {
+    "feature": "PPAL_ALOJA_PAQ",
+    "score": 0.00213
+  },
+  {
+    "feature": "RARE_AGENCY_TR",
+    "score": 0.002052
+  },
+  {
+    "feature": "HAS_VIVSEC",
+    "score": 0.001979
+  },
+  {
+    "feature": "DEST_COASTAL",
+    "score": 0.001918
+  },
+  {
+    "feature": "DEST_TOURISM_TIER",
+    "score": 0.001891
+  },
+  {
+    "feature": "CONV",
+    "score": 0.001857
+  },
+  {
+    "feature": "BLOQUE_ETAPAS",
+    "score": 0.001513
+  },
+  {
+    "feature": "PAISNAC",
+    "score": 0.001434
+  },
+  {
+    "feature": "ACTI_OTROSDEPORTES",
+    "score": 0.001216
+  },
+  {
+    "feature": "N_HIGH_SPEND_ACTI",
+    "score": 0.001144
+  },
+  {
+    "feature": "IS_MULTI_STAGE",
+    "score": 0.001131
+  },
+  {
+    "feature": "TAMAMU",
+    "score": 0.001109
+  },
+  {
+    "feature": "VIAJA_AMIGOS",
+    "score": 0.001053
+  },
+  {
+    "feature": "RARE_AMERICA",
+    "score": 0.000932
+  },
+  {
+    "feature": "VIAJA_HIJOS",
+    "score": 0.000772
+  },
+  {
+    "feature": "ACTI_OTROSNAUTICOS",
+    "score": 0.000759
+  },
+  {
+    "feature": "ACTI_TEMATICOS",
+    "score": 0.000602
+  },
+  {
+    "feature": "PAQ_COMBEB",
+    "score": 0.000575
+  },
+  {
+    "feature": "AVE",
+    "score": 0.000551
+  },
+  {
+    "feature": "VIAJA_COMPTRABAJO",
+    "score": 0.000348
+  },
+  {
+    "feature": "IS_DIASPORA_OUT_EU",
+    "score": 0.000346
+  },
+  {
+    "feature": "ACTI_ESPECULTU",
+    "score": 0.0003
+  },
+  {
+    "feature": "RESERV_PAQ",
+    "score": 0.000145
+  },
+  {
+    "feature": "MIEMV_15MENOS",
+    "score": 0.000123
+  },
+  {
+    "feature": "ACTI_JUEGOS",
+    "score": 0.000106
+  },
+  {
+    "feature": "ACTI_OTRASCULTU",
+    "score": 9.1e-05
+  },
+  {
+    "feature": "ACTI_DEPOR",
+    "score": 7.6e-05
+  },
+  {
+    "feature": "GASTO_TRANS",
+    "score": 7.4e-05
+  },
+  {
+    "feature": "ACTI_AVENTURA",
+    "score": 5.9e-05
+  },
+  {
+    "feature": "ACTI_CABALLO",
+    "score": 3e-05
+  },
+  {
+    "feature": "OUT_EU_TRANSP_3M",
+    "score": 2.3e-05
+  },
+  {
+    "feature": "ACTI_GOLF",
+    "score": 1.6e-05
+  },
+  {
+    "feature": "ACTI_RURALES",
+    "score": 1.5e-05
+  },
+  {
+    "feature": "ABROAD_NESTR_NOSABE",
+    "score": 1e-05
+  },
+  {
+    "feature": "ACTI_RELIGION",
+    "score": 6e-06
+  },
+  {
+    "feature": "ACTI_RELAX",
+    "score": 5e-06
+  },
+  {
+    "feature": "ACTI_ESPECDEPOR",
+    "score": 3e-06
+  },
+  {
+    "feature": "ACTI_CAZA",
+    "score": 0.0
+  },
+  {
+    "feature": "IS_CRUISE",
+    "score": 0.0
+  },
+  {
+    "feature": "IS_YACHT",
+    "score": 0.0
+  },
+  {
+    "feature": "IS_LUXURY_TRANS",
+    "score": 0.0
+  },
+  {
+    "feature": "PAQ_WITH_NONMARKET",
+    "score": 0.0
+  },
+  {
+    "feature": "OUT_EU_HIGH_INGR",
+    "score": 0.0
+  },
+  {
+    "feature": "ABROAD_5STAR",
+    "score": 0.0
+  }
+]

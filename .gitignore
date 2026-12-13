@@ -18,3 +18,19 @@ __pycache__/
 # autoresearch loop
 autoresearch/results.tsv
 autoresearch/run.log
+autoresearch/boosting-results*.tsv
+autoresearch/boosting-run*.log
+autoresearch/forest-boosting-results*.tsv
+autoresearch/forest-boosting-run*.log
+autoresearch/xgboost-results*.tsv
+autoresearch/xgboost-run*.log
+autoresearch/refine-results*.tsv
+autoresearch/refine-run*.log
+
+# Pipeline model checkpoints & OOF caches
+artifacts/
+autoresearch/cache/
+autoresearch/cache-*.log
+autoresearch/trees-*.log
+autoresearch/trees-results.tsv
+catboost_info/

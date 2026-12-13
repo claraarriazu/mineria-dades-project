@@ -10,6 +10,11 @@ dependencies = [
     "torch",
 ]
 
+[project.optional-dependencies]
+xgboost = [
+    "xgboost==3.4.1",
+]
+
 [tool.uv]
 package = false
 
