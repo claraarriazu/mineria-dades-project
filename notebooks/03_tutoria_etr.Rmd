@@ -73,7 +73,7 @@ barres <- function(noms, valors, maxim, xifres, colors) {
 
 Dels 437 viatges a «Resto de Europa», 28 arriben als 2.000 €. Tots dos models queden per sota del llindar en els mateixos 12.
 
-**Ens podríeu donar la distància per trams?**
+**A Espanya els km milloren la predicció. Per a la resta d’Europa, podríem tenir la distància per trams?**
 
 </div>
 <div class="grafic">
