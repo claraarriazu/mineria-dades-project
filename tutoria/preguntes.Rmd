@@ -1,5 +1,5 @@
 ---
-title: "Tres dubtes sobre la despesa dels viatges"
+title: "Decisions pendents del model de despesa"
 lang: ca
 output:
   html_document:
@@ -21,7 +21,7 @@ h1::before { display: block; content: "MINERIA DE DADES   /   ETR    ·    AGOST
 h2 { font-size: 1.27em; letter-spacing: -.015em; line-height: 1.18; margin-bottom: 7px }
 h2 span { color: #b74627; margin-right: .28em; font-variant-numeric: tabular-nums }
 .cas { display: grid; grid-template-columns: 1.22fr 1fr; align-items: center;
-  gap: 5%; border-top: 1px solid #bfcfd6; padding: 19px 0; break-inside: avoid }
+  gap: 5%; border-top: 1px solid #bfcfd6; padding: 17px 0; break-inside: avoid }
 .cas strong { display: block; color: #124e68; margin-top: 7px; font-weight: 680 }
 .mesura { text-align: left; color: #175471; font-size: .88em; font-weight: 650; margin-bottom: 6px }
 img { display: block; width: 100%; height: auto }
@@ -35,6 +35,7 @@ img { display: block; width: 100%; height: auto }
   body { padding: 0; font-size: 11pt }
   .cas { display: block; padding: 13px 0 }
   img { width: 75%; max-width: 410px; margin: 11px auto 0 }
+  .mesura { text-align: center; margin-top: 13px }
   h1 { font-size: 22pt }
 }
 </style>
@@ -69,52 +70,29 @@ barres <- function(noms, valors, maxim, xifres, colors) {
 <div class="cas">
 <div class="text">
 
-## <span>01</span> Europa sense país ni ciutat
+## <span>01</span> Un sol creuer capgira el resultat
 
-Dels 437 viatges a «Resto de Europa», 28 arriben als 2.000 €. Tots dos models queden per sota del llindar en els mateixos 12.
+Amb els 15 creuers, la v47 prediu 42 € de més de mitjana. Si apartem del càlcul el cas amb més error, prediu 14 € de menys.
 
-**A Espanya els km milloren la predicció. Per a la resta d’Europa, podríem tenir la distància per trams?**
-
-</div>
-<div class="grafic">
-<div class="mesura">Error en 4.237 viatges per Espanya (RMSE)</div>
-
-```{r destinacio, fig.height=1.94, fig.alt="A Espanya, RMSE de 125,18 € sense detall, 115,40 € amb tres trams i 111,22 € amb geografia i km."}
-# Distància en línia recta entre els punts de referència de la comunitat
-# de residència i la província de destí. Trams de menys de 200, de 200 a menys de 500 i de 500 km o més.
-error <- c(125.18, 115.40, 111.22)
-etiquetes <- paste(formatC(error, format = "f", digits = 2, decimal.mark = ","), "€")
-barres(c("Sense detall de la destinació", "Tres trams (talls a 200 i 500 km)",
-         "Amb província, comunitat i km"), error, 135, etiquetes,
-       c(taronja, "#277879", blau))
-```
-
-</div>
-</div>
-
-<div class="cas">
-<div class="text">
-
-## <span>02</span> La cabina ja entra al paquet
-
-Tenim només 15 estades en creuer. El paquet sempre inclou l’allotjament, però 7 també en declaren despesa. D’aquestes, 4 no declaren diverses etapes.
-
-**Un «Sí» a GASTO_ALOJA indica una despesa a part o també pot incloure la cabina?**
+**Amb tan pocs casos, quin criteri faries servir per separar els creuers dels altres viatges amb paquet?**
 
 </div>
 <div class="grafic">
+<div class="mesura">Error mitjà en creuers · predicció menys despesa</div>
 
-```{r creuers, fig.alt="Dels 15 creuers amb allotjament inclòs, 7 també declaren despesa d’allotjament."}
-total <- 15
-amb_despesa <- 7
+```{r creuers, fig.alt="Amb els 15 creuers, predicció mitjana 42 € per sobre. Sense el cas amb més error, 14 € per sota."}
+# Canvia només la mostra amb què resumim els errors. El model és el mateix.
+biaix <- c(41.9349, -14.0426)
 inicia(115)
-text(4, 101, "Allotjament inclòs en el paquet", col = gris, adj = c(0, .5), cex = 1.04)
-text(497, 101, "15 de 15", font = 2, col = blau, adj = c(1, .5), cex = 1.16)
-x <- seq(17, 483, length.out = total)
-points(x, rep(57, total), pch = 21, bg = c(rep(taronja, amb_despesa), rep(fons, total - amb_despesa)),
-       col = c(rep(taronja, amb_despesa), rep(blau, total - amb_despesa)), cex = 2.45, lwd = 1.5)
-text(4, 14, "També declaren despesa d’allotjament", col = gris, adj = c(0, .5), cex = 1.04)
-text(497, 14, "7 de 15", font = 2, col = taronja, adj = c(1, .5), cex = 1.16)
+y <- c(82, 38)
+zero <- 265
+color <- c(taronja, blau)
+text(3, y, c("Tots 15", "Els altres 14"), col = gris, adj = c(0, .5), cex = 1.08)
+segments(zero, 13, zero, 104, col = gris, lwd = 1.5)
+text(zero, 6, "0 €", col = gris, cex = .9)
+extrem <- zero + 3.75 * biaix
+rect(pmin(zero, extrem), y - 10, pmax(zero, extrem), y + 10, col = color, border = NA)
+text(extrem + 38 * sign(biaix), y, sprintf("%+d €", round(biaix)), col = color, font = 2, cex = 1.15)
 ```
 
 </div>
@@ -123,11 +101,11 @@ text(497, 14, "7 de 15", font = 2, col = taronja, adj = c(1, .5), cex = 1.16)
 <div class="cas">
 <div class="text">
 
-## <span>03</span> Nits de viatge i nits pagades
+## <span>02</span> El model no ha vist mai 174 nits
 
-Només 24 viatges duren 60 nits o més a l’entrenament. En 22, l’allotjament principal és no comercial, com en els dos del test que superen les 93 nits.
+Dos viatges del test superen les 93 nits. Dels 24 viatges d’entrenament de 60 nits o més, 22 tenen allotjament principal no comercial.
 
-**Si algú dorm a casa de familiars i també en un hotel, hi ha cap camp que indiqui quantes nits ha pagat?**
+**Per decidir si limitem l’efecte de la durada, entrenaries fins a 59 nits i validaries amb aquests 24 viatges?**
 
 </div>
 <div class="grafic">
@@ -141,6 +119,32 @@ barres(c("Màxim a l’entrenament", "Màxim al test"), maxims, 180,
 </div>
 </div>
 
+<div class="cas">
+<div class="text">
+
+## <span>03</span> Despesa sense cap activitat marcada
+
+En 14 viatges hi ha despesa tot i respondre «no» a les 26 activitats. Tots 14 viatgen acompanyats i en 10 hi va més d’un membre de la llar.
+
+**Hem conservat els 14 casos. Si la despesa pot ser compartida, quin indici justificaria corregir les respostes?**
+
+</div>
+<div class="grafic">
+<div class="mesura">Declaren despesa tot i marcar 26 «no»</div>
+
+```{r activitats, fig.alt="Amb acompanyants, 14 de 199 declaren despesa en activitats. Sense acompanyants, cap de 60."}
+# El denominador exclou els blocs en blanc i els que no s'han preguntat.
+n <- c(199, 60)
+amb_despesa <- c(14, 0)
+percentatge <- 100 * amb_despesa / n
+etiquetes <- paste(amb_despesa, "de", n, "·", round(percentatge), "%")
+barres(c("Amb acompanyants", "Sense acompanyants"), percentatge, 100,
+       etiquetes, c(taronja, blau))
+```
+
+</div>
+</div>
+
 <div class="peu">
-Casos 1 i 2 · 4.823 viatges de desenvolupament. Comparem la v47 i el model petit en 5 particions per perfil. El gràfic mostra l’RMSE del model petit en 4 repeticions. Cas 3 · 6.034 viatges d’entrenament i 1.509 de test.
+Creuers · v47 amb 5 particions per perfil sobre 4.823 viatges. Mostres completes · 6.034 viatges d’entrenament i 1.509 de test. Activitats · Excloem els blancs. [INE, P36 i P39](https://www.ine.es/daco/daco42/etr/etr_cuestionario.pdf#page=14).
 </div>
