@@ -1,0 +1,146 @@
+---
+title: "Tres dubtes sobre la despesa dels viatges"
+lang: ca
+output:
+  html_document:
+    self_contained: true
+    mathjax: null
+    theme: null
+    highlight: null
+    section_divs: false
+---
+
+<style>
+* { box-sizing: border-box }
+body { margin: 0 auto; max-width: 1140px; padding: 28px 34px; color: #172f3a;
+  font: 17px/1.38 system-ui, sans-serif; background: white }
+h1, h2, p { margin: 0 }
+h1 { font-size: clamp(26px, 3.2vw, 37px); line-height: 1.14; letter-spacing: -.025em; padding-bottom: 20px }
+h1::before { display: block; content: "MINERIA DE DADES   /   ETR    ·    AGOST 2025";
+  color: #175471; letter-spacing: .13em; font-size: 12px; margin-bottom: 9px }
+h2 { font-size: 1.27em; letter-spacing: -.015em; line-height: 1.18; margin-bottom: 7px }
+h2 span { color: #b74627; margin-right: .28em; font-variant-numeric: tabular-nums }
+.cas { display: grid; grid-template-columns: 1.22fr 1fr; align-items: center;
+  gap: 5%; border-top: 1px solid #bfcfd6; padding: 19px 0; break-inside: avoid }
+.cas strong { display: block; color: #124e68; margin-top: 7px; font-weight: 680 }
+.mesura { text-align: left; color: #175471; font-size: .88em; font-weight: 650; margin-bottom: 6px }
+img { display: block; width: 100%; height: auto }
+.peu { border-top: 1px solid #bfcfd6; font-size: .79em; padding-top: 11px; color: #49606a }
+@media screen and (max-width: 820px) {
+  body { padding: 23px 18px; max-width: 620px; font-size: 16px }
+  .cas { grid-template-columns: 1fr; gap: 17px }
+}
+@page { size: A4; margin: 13mm }
+@media print {
+  body { padding: 0; font-size: 11pt }
+  .cas { display: block; padding: 13px 0 }
+  img { width: 75%; max-width: 410px; margin: 11px auto 0 }
+  h1 { font-size: 22pt }
+}
+</style>
+
+```{r estil, include=FALSE}
+# Xifres agregades per refer els gràfics amb R sense els fitxers de l'enquesta.
+knitr::opts_chunk$set(echo = FALSE, fig.width = 6.4, fig.height = 1.4,
+                      dpi = 72, fig.retina = 2, dev = "png",
+                      dev.args = list(pointsize = 13), out.width = "100%")
+blau <- "#175471"
+taronja <- "#B74627"
+gris <- "#415A66"
+fons <- "#E7EEF1"
+
+inicia <- function(alt) {
+  par(mar = rep(0, 4), family = "sans", xaxs = "i", yaxs = "i")
+  plot.new()
+  plot.window(c(0, 500), c(0, alt))
+}
+
+barres <- function(noms, valors, maxim, xifres, colors) {
+  alt <- 52 * length(noms)
+  inicia(alt)
+  y <- seq(alt - 13, 39, by = -52)
+  text(3, y, noms, adj = c(0, .5), col = gris, cex = 1.08)
+  text(497, y, xifres, adj = c(1, .5), font = 2, cex = 1.16, col = colors)
+  rect(3, y - 28, 497, y - 15, col = fons, border = NA)
+  rect(3, y - 28, 3 + 494 * valors / maxim, y - 15, col = colors, border = NA)
+}
+```
+
+<div class="cas">
+<div class="text">
+
+## <span>01</span> Europa sense país ni ciutat
+
+Dels 437 viatges a «Resto de Europa», 28 arriben als 2.000 €. Tots dos models queden per sota del llindar en els mateixos 12.
+
+**Ens podríeu donar la distància per trams?**
+
+</div>
+<div class="grafic">
+<div class="mesura">Error en 4.237 viatges per Espanya (RMSE)</div>
+
+```{r destinacio, fig.height=1.94, fig.alt="A Espanya, RMSE de 125,18 € sense detall, 115,40 € amb tres trams i 111,22 € amb geografia i km."}
+# Distància en línia recta entre els punts de referència de la comunitat
+# de residència i la província de destí. Trams de menys de 200, de 200 a menys de 500 i de 500 km o més.
+error <- c(125.18, 115.40, 111.22)
+etiquetes <- paste(formatC(error, format = "f", digits = 2, decimal.mark = ","), "€")
+barres(c("Sense detall de la destinació", "Tres trams (talls a 200 i 500 km)",
+         "Amb província, comunitat i km"), error, 135, etiquetes,
+       c(taronja, "#277879", blau))
+```
+
+</div>
+</div>
+
+<div class="cas">
+<div class="text">
+
+## <span>02</span> La cabina ja entra al paquet
+
+Tenim només 15 estades en creuer. El paquet sempre inclou l’allotjament, però 7 també en declaren despesa. D’aquestes, 4 no declaren diverses etapes.
+
+**Un «Sí» a GASTO_ALOJA indica una despesa a part o també pot incloure la cabina?**
+
+</div>
+<div class="grafic">
+
+```{r creuers, fig.alt="Dels 15 creuers amb allotjament inclòs, 7 també declaren despesa d’allotjament."}
+total <- 15
+amb_despesa <- 7
+inicia(115)
+text(4, 101, "Allotjament inclòs en el paquet", col = gris, adj = c(0, .5), cex = 1.04)
+text(497, 101, "15 de 15", font = 2, col = blau, adj = c(1, .5), cex = 1.16)
+x <- seq(17, 483, length.out = total)
+points(x, rep(57, total), pch = 21, bg = c(rep(taronja, amb_despesa), rep(fons, total - amb_despesa)),
+       col = c(rep(taronja, amb_despesa), rep(blau, total - amb_despesa)), cex = 2.45, lwd = 1.5)
+text(4, 14, "També declaren despesa d’allotjament", col = gris, adj = c(0, .5), cex = 1.04)
+text(497, 14, "7 de 15", font = 2, col = taronja, adj = c(1, .5), cex = 1.16)
+```
+
+</div>
+</div>
+
+<div class="cas">
+<div class="text">
+
+## <span>03</span> Nits de viatge i nits pagades
+
+Només 24 viatges duren 60 nits o més a l’entrenament. En 22, l’allotjament principal és no comercial, com en els dos del test que superen les 93 nits.
+
+**Si algú dorm a casa de familiars i també en un hotel, hi ha cap camp que indiqui quantes nits ha pagat?**
+
+</div>
+<div class="grafic">
+
+```{r estades, fig.alt="La durada màxima és de 93 nits a l’entrenament i de 174 al test."}
+maxims <- c(93, 174)
+barres(c("Màxim a l’entrenament", "Màxim al test"), maxims, 180,
+       paste(maxims, "nits"), c(blau, taronja))
+```
+
+</div>
+</div>
+
+<div class="peu">
+Casos 1 i 2 · 4.823 viatges de desenvolupament. Comparem la v47 i el model petit en 5 particions per perfil. El gràfic mostra l’RMSE del model petit en 4 repeticions. Cas 3 · 6.034 viatges d’entrenament i 1.509 de test.
+</div>
