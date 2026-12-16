@@ -12,8 +12,8 @@ L’RMSE públic correspon al subconjunt visible de Kaggle. Els resultats intern
 | 2026-12-16 | v26 curta | 189,73216 | LightGBM de 300 i 210 arbres i CatBoost. A les destinacions poc freqüents, l’estimació de cost substitueix CatBoost. |
 | 2026-12-16 | v26 compacta | 177,89417 | Mitjana simple de dos LightGBM i un CatBoost. Vegeu els paràmetres més avall. |
 | 2026-12-16 | Tarifa 3 | 181,67811 | SVR quadràtic, Kernel Ridge radial i LightGBM. Pesos per destinació i paràmetres més avall. |
-| 2026-12-16 | Directe | 190,32306 | Ridge i Tweedie per estimar costos, més LightGBM. Una llavor per al model d’arbres. |
-| 2026-12-15 | v54 | 188,23420 | Un terç de cadascun dels tres predictors. CatBoost sobre la tarifa, LightGBM Tweedie i SVR quadràtic. |
+| 2026-12-16 | Directe | 190,32306 | Ridge i un GLM Poisson-gamma per estimar costos, més LightGBM. Una llavor per al model d’arbres. |
+| 2026-12-15 | v54 | 188,23420 | Un terç de cadascun dels tres predictors. CatBoost sobre la tarifa, LightGBM amb pèrdua de Poisson-gamma composta i SVR quadràtic. |
 | 2026-12-15 | v53 | 181,99368 | Un terç de v36, v47 i el trio de boosting revisat. Variables de feina i 4.000 arbres de CatBoost. |
 | 2026-12-15 | Trio de boosting | 188,82695 | Mitjana de CatBoost sobre tarifa, CatBoost sobre logaritme i XGBoost. 1.500 arbres de CatBoost. |
 | 2026-12-15 | v52 | 182,99326 | Un terç de v36, v47 i el trio de boosting inicial. |
@@ -38,10 +38,10 @@ L’RMSE públic correspon al subconjunt visible de Kaggle. Els resultats intern
 | 2026-12-02 | Cost per durada | 180,65515 | El cost inclou l’allotjament del paquet i qui paga segons la durada. |
 | 2026-12-02 | Reserva i pagament | 182,77423 | Quatre components, agrupació de reserva i pagament, dues llavors de correcció. |
 | 2026-12-02 | Distància | 182,76443 | Afegeix la distància entre la regió de residència i la província de destinació al conjunt anterior. |
-| 2026-12-02 | Quatre predictors | 185,01333 | LightGBM, XGBoost, CatBoost Tweedie d’1,5 i CatBoost RMSE. Factor final d’1,02. |
+| 2026-12-02 | Quatre predictors | 185,01333 | LightGBM, XGBoost, CatBoost amb pèrdua de Poisson-gamma composta (p = 1,5) i CatBoost RMSE. Factor final d’1,02. |
 | 2026-12-01 | Tipus de viatge | 192,56580 | Mitjana de HGB, XGBoost i dos CatBoost sobre despesa / √(nits + 5). Tipus d’allotjament i interacció de país, transport i paquet. |
 | 2026-12-01 | Allotjament | 193,15723 | Mateixa mitjana de quatre predictors amb interacció d’allotjament, pagament i paquet. |
-| 2026-12-01 | Arrel de les nits | 192,42097 | HGB gamma, XGBoost Tweedie d’1,7 amb tres llavors, CatBoost Tweedie d’1,9 i CatBoost RMSE. Pes nits + 5. |
+| 2026-12-01 | Arrel de les nits | 192,42097 | HGB gamma, XGBoost (tres llavors) i CatBoost amb pèrdua de Poisson-gamma composta (p = 1,7 i 1,9, respectivament), i CatBoost RMSE. Pes nits + 5. |
 | 2026-12-01 | Arbres i KNN | 188,56713 | 45 % de la barreja HGB, bosc i XGBoost (55/15/30), 30 % CatBoost i 25 % KNN en dues etapes. Divisor nits + 10. |
 | 2026-12-01 | HGB, bosc i KNN | 192,28906 | HGB gamma amb divisor nits + 10 i pes quadràtic. Bosc al 15 % i etapa KNN al 35 %. |
 | 2026-10-30 | KNN simplificat | 190,61183 | Dues etapes, distància VDM, nou ajustos i 20 veïns. Sense ponderació per nits. |
@@ -54,11 +54,13 @@ L’RMSE públic correspon al subconjunt visible de Kaggle. Els resultats intern
 
 ## Configuració dels finalistes
 
-Validació sobre 4.823 viatges, amb cinc plecs per grups i quatre repeticions (0, 1, 2 i 100). Llavor base 2026. L’ajust final fa servir els 6.034 viatges amb despesa coneguda. Les tarifes hoteleres provenen de les taules 2058 i 2059 de l’INE per a l’agost de 2025. Els dos models estimen costos amb Ridge i Tweedie (potència 1,35 i enllaç logarítmic) dins de cada partició.
+Validació sobre 4.823 viatges, amb cinc plecs per grups i quatre repeticions (0, 1, 2 i 100). Llavor base 2026. L’ajust final fa servir els 6.034 viatges amb despesa coneguda. Les tarifes hoteleres provenen de les taules 2058 i 2059 de l’INE per a l’agost de 2025. Dins de cada partició, els dos finalistes estimen els costos amb Ridge i un model lineal generalitzat (GLM) amb enllaç logarítmic i distribució de Poisson-gamma composta.
+
+La potència d’1,35 permet modelitzar imports continus positius amb una variància que creix amb la despesa esperada. La distribució també admet un import de zero. Per a potències entre 1 i 2, aquesta és la [representació composta de la distribució de Tweedie](https://stat.ethz.ch/R-manual/R-devel/library/mgcv/html/Tweedie.html). El codi del GLM utilitza `TweedieRegressor` amb `power=1.35` i `link="log"`. En els models d’arbres, Poisson-gamma designa la funció de pèrdua.
 
 ### Tarifa 3
 
-- SVR polinòmic de grau 2 amb C = 112 i ε = 8. Kernel Ridge radial amb α = 1 i multiplicador de gamma 0,35. LightGBM amb 2.000 arbres, profunditat 4, 14 fulles, taxa 0,015 i pèrdua Tweedie d’1,6.
+- SVR polinòmic de grau 2 amb C = 112 i ε = 8. Kernel Ridge radial amb α = 1 i multiplicador de gamma 0,35. LightGBM amb 2.000 arbres, profunditat 4, 14 fulles, taxa 0,015 i pèrdua de Poisson-gamma composta (p = 1,6).
 - En aquest ordre, els pesos són 50/20/30 % a Espanya i la resta d’Europa i 75/10/15 % a la resta del món. Per a una mitjana positiva m, s’aplica max(14, m + 0,317 × √m) abans del calibratge.
 - Fitxer `20261216_tarifa_3_svr_rbf_lgb_cv12876.csv`. RMSE mitjà 128,76 ± 10,38 €. RMSE global 129,14 €.
 
@@ -81,13 +83,13 @@ Els deu models es comparen en els mateixos 20 plecs. Per a cada plec calculem l�
 | Bosc aleatori · 200 arbres | 198,63 ± 21,50 | 104,73 | 350,73 | 0,872 |
 | Ridge | 239,17 ± 21,82 | 144,96 | 443,26 | 0,816 |
 | Ridge amb ajust per durada | 200,76 ± 20,24 | 119,41 | 362,35 | 0,870 |
-| Costos regionals · Ridge i Tweedie | 136,57 ± 9,07 | 78,60 | 274,70 | 0,940 |
+| Costos regionals · Ridge i Poisson-gamma | 136,57 ± 9,07 | 78,60 | 274,70 | 0,940 |
 | v36 · set components | 143,31 ± 12,11 | 75,39 | 261,42 | 0,934 |
 | v47 · calibratge amb veïns | 129,13 ± 10,43 | 71,18 | 247,38 | 0,946 |
 | v26 compacta | 135,24 ± 9,85 | 74,44 | 265,06 | 0,941 |
 | Tarifa 3 | 128,76 ± 10,38 | 71,36 | 245,15 | 0,947 |
 
-Les referències fan servir set variables numèriques estandarditzades i 83 de categòriques abans de generar indicadors. Les categories de menys de tres casos s’agrupen dins de l’entrenament. KNN pondera per distància, CART exigeix vuit casos per fulla i el bosc en demana dos i prova el 60 % dels predictors a cada divisió. Ridge utilitza α = 10. La versió amb durada transforma les nits amb log(1 + nits), reescala l’objectiu i pondera per l’escala al quadrat. La combinació regional utilitza el 55 % de Ridge i el 45 % de Tweedie.
+Les referències fan servir set variables numèriques estandarditzades i 83 de categòriques abans de generar indicadors. Les categories de menys de tres casos s’agrupen dins de l’entrenament. KNN pondera per distància, CART exigeix vuit casos per fulla i el bosc en demana dos i prova el 60 % dels predictors a cada divisió. Ridge utilitza α = 10. La versió amb durada transforma les nits amb log(1 + nits), reescala l’objectiu i pondera per l’escala al quadrat. La combinació regional utilitza el 55 % de Ridge i el 45 % del GLM Poisson-gamma.
 
 ## Configuracions experimentals conservades
 
