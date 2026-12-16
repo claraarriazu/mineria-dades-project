@@ -89,7 +89,7 @@ Els deu models es comparen en els mateixos 20 plecs. Per a cada plec calculem l�
 | v26 compacta | 135,24 ± 9,85 | 74,44 | 265,06 | 0,941 |
 | Tarifa 3 | 128,76 ± 10,38 | 71,36 | 245,15 | 0,947 |
 
-Les referències fan servir set variables numèriques estandarditzades i 83 de categòriques abans de generar indicadors. Les categories de menys de tres casos s’agrupen dins de l’entrenament. KNN pondera per distància, CART exigeix vuit casos per fulla i el bosc en demana dos i prova el 60 % dels predictors a cada divisió. Ridge utilitza α = 10. La versió amb durada transforma les nits amb log(1 + nits), reescala l’objectiu i pondera per l’escala al quadrat. La combinació regional utilitza el 55 % de Ridge i el 45 % del GLM Poisson-gamma.
+Les referències fan servir set variables numèriques estandarditzades i 83 de categòriques abans de generar indicadors. Les categories de menys de tres casos s’agrupen dins de l’entrenament. KNN pondera per distància, CART exigeix vuit casos per fulla i el bosc en demana dos i prova el 60 % dels predictors a cada divisió. Ridge utilitza α = 10. La versió ajustada transforma les nits amb log(1 + nits), divideix la despesa per s = √(nits + 5) i pondera cada observació per s dividit per la mitjana de s del conjunt d’entrenament. Per tornar a euros, multiplica la predicció per s. La combinació regional utilitza el 55 % de Ridge i el 45 % del GLM Poisson-gamma.
 
 ## Configuracions experimentals conservades
 
