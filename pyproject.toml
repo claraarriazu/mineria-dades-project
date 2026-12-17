@@ -4,19 +4,21 @@ version = "0.1.0"
 description = "ETR Travel Spending Prediction Challenge (Mineria de dades)"
 requires-python = ">=3.12"
 dependencies = [
+    "catboost",
+    "lightgbm",
     "numpy",
     "pandas",
     "scikit-learn",
-    "torch",
-]
-
-[project.optional-dependencies]
-xgboost = [
+    "scipy",
     "xgboost==3.4.1",
 ]
 
 [tool.uv]
 package = false
+
+[project.optional-dependencies]
+autoresearch = ["torch"]
+xgboost = ["xgboost==3.4.1"]
 
 # CUDA 12.8 build of PyTorch (GPU). Without this uv would install the CPU-only wheel on Windows.
 [tool.uv.sources]

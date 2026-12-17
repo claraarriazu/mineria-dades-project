@@ -89,7 +89,8 @@ def _normalize_text(series: pd.Series) -> pd.Series:
             if wrong in s:
                 s = s.replace(wrong, right)
         mapping[val] = s
-    return series.map(mapping)
+    # Mapping an empty dictionary converts an entirely skipped question to float.
+    return series.map(mapping) if mapping else series
 
 
 def clean_frame(

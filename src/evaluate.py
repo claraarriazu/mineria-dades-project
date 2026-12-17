@@ -6,9 +6,10 @@ from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from scipy.optimize import minimize
 
-from .config import EXPERIMENTS_DIR, RECIPES_DIR, ensure_dirs
+from .config import EXPERIMENTS_DIR, NON_MARKET_LODGING, RECIPES_DIR, ensure_dirs
 from .tracking import load_oof, load_runs, log_run
 from .train import v21_model_registry
 from .validation import compute_diagnostics, get_dev_split, grouped_folds, rmse
@@ -177,6 +178,52 @@ def export_recipe(
     out = RECIPES_DIR / f"{recipe_name}.json"
     out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return out
+
+
+def apply_recipe_postprocess(
+    preds_by_id: dict[str, np.ndarray],
+    recipe: dict,
+    X_raw: pd.DataFrame,
+) -> np.ndarray:
+    """Combine member predictions via frozen recipe weights, optional regime gate, calibration, and floor."""
+    members = recipe["members"]
+    weights = np.array([float(m["weight"]) for m in members], dtype=float)
+    rids = [m["run_id"] for m in members]
+    P = np.column_stack([preds_by_id[r] for r in rids])
+    p = np.maximum(P @ weights, 0.0)
+
+    gate = recipe.get("regime_gate")
+    if gate:
+        d_oeu = float(gate.get("d_outeu", 0.0))
+        d_esp = float(gate.get("d_es_paid", 0.0))
+        if d_oeu > 0.0:
+            is_svr = np.array(["_svr_" in r for r in rids], dtype=bool)
+            if is_svr.any():
+                w_svr = weights[is_svr] / max(float(weights[is_svr].sum()), 1e-12)
+                p_svr = P[:, is_svr] @ w_svr
+                m_oeu = (~X_raw["PAISDEST"].isin(["España", "Resto de Europa"])).to_numpy()
+                p[m_oeu] = (1.0 - d_oeu) * p[m_oeu] + d_oeu * p_svr[m_oeu]
+        if d_esp > 0.0:
+            is_tree = np.array([any(t in r for t in ("_lgb_raw_", "_cat_")) for r in rids], dtype=bool)
+            if is_tree.any():
+                w_tr = weights[is_tree] / max(float(weights[is_tree].sum()), 1e-12)
+                p_tr = P[:, is_tree] @ w_tr
+                m_esp = ((X_raw["PAISDEST"] == "España") & (~X_raw["ALOJAPRIN"].isin(NON_MARKET_LODGING))).to_numpy()
+                p[m_esp] = (1.0 - d_esp) * p[m_esp] + d_esp * p_tr[m_esp]
+
+    bcal = recipe.get("bias_cal")
+    if bcal and abs(float(bcal.get("c", 0.0))) > 1e-12:
+        c = float(bcal["c"])
+        pw = float(bcal.get("power", 0.5))
+        p = p + c * (np.maximum(p, 1.0) ** pw)
+
+    tc = recipe.get("tailcal", {"a": 1.0, "b": 0.0, "threshold": 1400.0})
+    a, b, thr = float(tc["a"]), float(tc["b"]), float(tc["threshold"])
+    if abs(a - 1.0) > 1e-12 or abs(b) > 1e-12:
+        p = a * p + b * np.maximum(p - thr, 0.0)
+
+    floor = float(recipe.get("pred_floor", 0.0))
+    return np.maximum(p, floor)
 
 
 def main():

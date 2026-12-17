@@ -5,7 +5,6 @@ import random
 from pathlib import Path
 
 import numpy as np
-import torch
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("ETR_DATA_DIR", ROOT / "data" / "raw"))
@@ -41,10 +40,7 @@ def ensure_dirs():
 
 
 def seed_everything(seed: int = SEED):
-    """Set Python, NumPy, and PyTorch (CPU + CUDA) random seeds deterministically."""
+    """Set Python and NumPy random seeds deterministically."""
     os.environ["PYTHONHASHSEED"] = str(seed)
     random.seed(seed)
     np.random.seed(seed)
-    torch.manual_seed(seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)

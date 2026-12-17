@@ -18,17 +18,17 @@ Editeu **Defensa_ETR.pptx** amb PowerPoint. Les notes de cada diapositiva inclou
 2. Si teniu una còpia anterior a la reescriptura de l’historial, conserveu-la i cloneu la branca actual en una carpeta nova.
 
    ```bash
-   git clone --branch defensa-etr https://github.com/claraarriazu/mineria-dades-project.git mineria-defensa
+   git clone --branch main https://github.com/claraarriazu/mineria-dades-project.git mineria-defensa
    cd mineria-defensa
    ```
 
-3. Si ja sou a la branca `defensa-etr`, feu `git pull --ff-only` abans d’editar. Deseu el PowerPoint i exporteu també el PDF amb els dos annexos. Reviseu el resultat en mode presentació.
+3. Si ja sou a la branca `main`, feu `git pull --ff-only` abans d’editar. Deseu el PowerPoint i exporteu també el PDF amb els dos annexos. Reviseu el resultat en mode presentació.
 4. Des de l’arrel del repositori, pugeu els dos fitxers junts.
 
    ```bash
    git add presentation/Defensa_ETR.pptx presentation/Defensa_ETR.pdf
    git commit -m "docs: actualitza la defensa ETR"
-   git push origin defensa-etr
+   git push origin main
    ```
 
 Si algú ja ha pujat una versió nova, guardeu la vostra còpia i coordineu els canvis amb el grup. Eviteu forçar el `push`. Mantingueu les dades i les prediccions fora de Git.

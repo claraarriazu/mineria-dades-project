@@ -1,0 +1,387 @@
+{
+  "recipe_name": "v36_lecture_champion",
+  "cv_metrics": {
+    "n_repeats": 4,
+    "n_folds_total": 20,
+    "val_rmse": 144.0731,
+    "fold_sd": 12.2003,
+    "max_fold": 164.0017,
+    "min_fold": 110.6787,
+    "pooled_rmse": 144.5354,
+    "rep_means": {
+      "r0": 145.1521,
+      "r1": 146.4761,
+      "r2": 141.5531,
+      "r100": 143.1113
+    },
+    "long71_rmse": 495.041,
+    "disagree_rmse": 280.7519,
+    "buckets": {
+      "0_500": {
+        "n": 3068,
+        "rmse": 55.3,
+        "bias": 14.05,
+        "se_share_pct": 9.31
+      },
+      "500_1000": {
+        "n": 1188,
+        "rmse": 130.78,
+        "bias": 12.99,
+        "se_share_pct": 20.17
+      },
+      "1000_2000": {
+        "n": 450,
+        "rmse": 256.42,
+        "bias": -53.01,
+        "se_share_pct": 29.37
+      },
+      "2000_3500": {
+        "n": 92,
+        "rmse": 509.18,
+        "bias": -173.83,
+        "se_share_pct": 23.67
+      },
+      "3500_plus": {
+        "n": 25,
+        "rmse": 839.39,
+        "bias": -440.01,
+        "se_share_pct": 17.48
+      }
+    }
+  },
+  "tailcal": {
+    "a": 1.0,
+    "b": 0.0,
+    "threshold": 1400.0
+  },
+  "pred_floor": 14.0,
+  "members": [
+    {
+      "run_id": "v36_s4_svr_p2_shap_b20_C25_p36",
+      "weight": 0.24676,
+      "model_family": "Poly2-SVR",
+      "config": {
+        "model_type": "svr_v31",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors",
+          "hte",
+          "prior_v25",
+          "v31_domain",
+          "prior_n31",
+          "v32_text",
+          "v36_prior",
+          "v35_outeu_nat"
+        ],
+        "apply_clean": false,
+        "native_na_applicable": true,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "resid_wls",
+          "kernel": "poly",
+          "degree": 2,
+          "C": 25.0,
+          "epsilon": 4.0,
+          "coef0": 0.5,
+          "gamma_wls": 0.95,
+          "imp_type": "shap",
+          "imp_beta": 0.2,
+          "rare_min_freq": 3,
+          "pred_floor": 14.0,
+          "drop_hte": true
+        }
+      }
+    },
+    {
+      "run_id": "v36_s4_krr_poly2_a30_p36",
+      "weight": 0.104698,
+      "model_family": "LS-SVM-Poly2",
+      "config": {
+        "model_type": "svr_v31",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors",
+          "hte",
+          "prior_v25",
+          "v31_domain",
+          "prior_n31",
+          "v32_text",
+          "v36_prior",
+          "v35_outeu_nat"
+        ],
+        "apply_clean": false,
+        "native_na_applicable": true,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "resid_wls",
+          "estimator": "krr",
+          "kernel": "poly",
+          "degree": 2,
+          "krr_alpha": 3.0,
+          "coef0": 0.3,
+          "gamma_wls": 0.95,
+          "imp_type": "shap",
+          "imp_beta": 0.25,
+          "rare_min_freq": 3,
+          "pred_floor": 14.0,
+          "drop_hte": true
+        }
+      }
+    },
+    {
+      "run_id": "v35_s4_lgb_raw_tw160_d3_l8_solo",
+      "weight": 0.158491,
+      "model_family": "LightGBM-RawTW",
+      "config": {
+        "model_type": "lgb_es",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "v31_lean_raw",
+          "v32_text",
+          "v34_air_trans",
+          "v35_solo_long"
+        ],
+        "apply_clean": false,
+        "native_na_applicable": true,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "raw_tweedie",
+          "tweedie_variance_power": 1.6,
+          "alpha": 0.0,
+          "n_estimators": 2100,
+          "learning_rate": 0.015,
+          "max_depth": 3,
+          "num_leaves": 8,
+          "min_child_samples": 16,
+          "reg_lambda": 30.0,
+          "reg_alpha": 1.0,
+          "colsample_bytree": 0.45,
+          "n_seeds": 5
+        }
+      }
+    },
+    {
+      "run_id": "v35_s4_lgb_raw_tw160_lean_solo",
+      "weight": 0.158116,
+      "model_family": "LightGBM-RawTW",
+      "config": {
+        "model_type": "lgb_es",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "v31_lean_raw",
+          "v32_text",
+          "v34_air_trans",
+          "v35_solo_long"
+        ],
+        "apply_clean": false,
+        "native_na_applicable": true,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "raw_tweedie",
+          "tweedie_variance_power": 1.6,
+          "alpha": 0.0,
+          "n_estimators": 1500,
+          "learning_rate": 0.015,
+          "max_depth": 4,
+          "num_leaves": 14,
+          "min_child_samples": 16,
+          "reg_lambda": 30.0,
+          "reg_alpha": 1.0,
+          "colsample_bytree": 0.45,
+          "n_seeds": 5
+        }
+      }
+    },
+    {
+      "run_id": "v25_s4_cat_d3_hessian",
+      "weight": 0.119284,
+      "model_family": "CatBoost-ES",
+      "config": {
+        "model_type": "cat_es",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors",
+          "hte"
+        ],
+        "apply_clean": true,
+        "native_na_applicable": false,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": false,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "tweedie",
+          "tw_p": 1.6,
+          "alpha": 0.3,
+          "depth": 3,
+          "l2_leaf_reg": 5.0,
+          "learning_rate": 0.025,
+          "rsm": 1.0,
+          "iterations": 4500,
+          "n_seeds": 3
+        }
+      }
+    },
+    {
+      "run_id": "v36_s4_lgb_payer_tw135_p36",
+      "weight": 0.107609,
+      "model_family": "LightGBM-Payer",
+      "config": {
+        "model_type": "lgb_es",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors",
+          "v36_prior",
+          "v32_text"
+        ],
+        "apply_clean": false,
+        "native_na_applicable": true,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "payer_ratio",
+          "tweedie_variance_power": 1.5,
+          "weight_scale": 10.0,
+          "add_nightly_to_payer": false,
+          "n_estimators": 1050,
+          "learning_rate": 0.022,
+          "max_depth": -1,
+          "num_leaves": 15,
+          "min_child_samples": 10,
+          "reg_lambda": 10.0,
+          "reg_alpha": 0.5,
+          "colsample_bytree": 0.55,
+          "min_data_per_group": 100,
+          "max_cat_to_onehot": 4,
+          "n_seeds": 5
+        }
+      }
+    },
+    {
+      "run_id": "v35_s4_knn_rf_sqrt_hte_s3",
+      "weight": 0.105042,
+      "model_family": "RF-Leaf-KNN",
+      "config": {
+        "model_type": "rf_leaf_knn",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors",
+          "hte",
+          "prior_v25",
+          "v31_domain",
+          "prior_n31",
+          "v32_text",
+          "v35_prior",
+          "v35_sharing3"
+        ],
+        "apply_clean": false,
+        "native_na_applicable": true,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "pred_mode": "rate",
+          "k": 25,
+          "power": 3.0,
+          "n_estimators": 500,
+          "max_depth": 13,
+          "min_samples_leaf": 5,
+          "max_features": 0.35,
+          "drop_hte": false,
+          "cat_subset": "compact",
+          "drop_num_cols": [
+            "ALOJA_CHANNEL_V2",
+            "ANT_MAX_LOGDAYS",
+            "ANT_TRANSP_X_SQRTN",
+            "FIDELIDAD_4STATE",
+            "GASTO_PATTERN",
+            "IS_FIRST_TIME_DEST",
+            "NO_TRANS_EXPENSIVE",
+            "N_NON_NA_ROW",
+            "PAQ_X_RESTO_ACT",
+            "PPAL_TRANSP_PAQ_NO",
+            "PRIOR_LOG_DIFF",
+            "PRIOR_N31_DIFF_PAY",
+            "PRIOR_N31_LOG",
+            "PRIOR_N31_RATE",
+            "RESERV_PAQ_NOSABE",
+            "RESERV_PAQ_OFFLINE",
+            "VIAJA_COMPTRABAJO_FLAG"
+          ]
+        }
+      }
+    }
+  ],
+  "regime_gate": {
+    "d_outeu": 0.35,
+    "d_es_paid": 0.286
+  },
+  "bias_cal": {
+    "power": 0.5,
+    "c": 0.317
+  }
+}

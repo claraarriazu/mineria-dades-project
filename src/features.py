@@ -14,11 +14,26 @@ from .priors import (
     ANT_DAYS_MAP,
     GASTO_COLS,
     INGR_EUR_MAP,
+    ActivityPayerPrior,
+    ActivityRidgePrior,
+    BookingPayerPrior,
+    BookingRidgePrior,
     CleanNightlyRidgePrior,
     CompactTreeNightlyPrior,
+    DurationPayerPrior,
+    DurationRidgePrior,
     GroupedKNNPriorResidual,
     HierarchicalTargetEncoder,
+    HotelPayerPrior,
+    HotelRidgePrior,
+    ItineraryPayerPrior,
+    ItineraryRidgePrior,
+    NightlyRidgeV31Prior,
     PayerPoissonPrior,
+    RegionalPayerPrior,
+    RegionalRidgePrior,
+    TripCostPayerPrior,
+    TripCostRidgePrior,
     abroad_luxury_domain_features,
     activity_polarity_features,
     booking_channel_v3,
@@ -26,6 +41,11 @@ from .priors import (
     duration_scale,
     lodging_regime_v3,
     v25_physics_features,
+    v31_domain_features,
+    v32_text_semantic_features,
+    v34_air_trans_features,
+    v34_gasto_pago_features,
+    v35_sharing_features,
 )
 
 LEGACY_BLOCKS = (
@@ -40,7 +60,19 @@ LEGACY_BLOCKS = (
 )
 ALL_BLOCKS = (*LEGACY_BLOCKS, "v25_physics", "knn_peer")
 
-CACHE_VERSION = "v4_clean_c"
+CACHE_VERSION = "v5_clean_v31"
+
+# Newest first to preserve the priority of cumulative feature blocks.
+TRIP_PRIORS = {
+    "hotel_prior": (HotelRidgePrior, HotelPayerPrior, 2.0, 0.003),
+    "v46_prior": (RegionalRidgePrior, RegionalPayerPrior, 2.0, 0.003),
+    "v45_prior": (ActivityRidgePrior, ActivityPayerPrior, 2.0, 0.003),
+    "v43_prior": (DurationRidgePrior, DurationPayerPrior, 2.0, 0.003),
+    "v42_prior": (DurationRidgePrior, DurationPayerPrior, 10.0, 0.004),
+    "v40_prior": (BookingRidgePrior, BookingPayerPrior, 10.0, 0.004),
+    "v38_prior": (ItineraryRidgePrior, ItineraryPayerPrior, 10.0, 0.004),
+    "v37_prior": (TripCostRidgePrior, TripCostPayerPrior, 10.0, 0.004),
+}
 
 # Duplicate numeric mirrors dropped post-cache for CatBoost (which natively encodes the raw strings via Ordered TS)
 CAT_ORDINAL_MIRRORS = {
@@ -58,6 +90,63 @@ CAT_TREE_ONLY_DROPS = {
 }
 # Unordered raw strings dropped post-cache for LightGBM/XGBoost/ET/Kernel (represented cleanly via *_ORD NaN-preserved numerics)
 TREE_UNORDERED_ORD_STRS = {"NIVELEST", "TAMAMU", "URBA"}
+
+# Wave 3G LOGO + Collinearity Audit verified drops for v31 clean models
+V31_DROP_COLS = {
+    "DESTESP", "PAISNACIO", "GASTO_PAQ",
+    *TREE_UNORDERED_ORD_STRS,
+    "OOF_NIGHTLY_RATE", "OOF_NIGHTLY_LOG",
+    "NIGHTS_PER_SHARER_SHARED_UNIT",
+    "EDAD_DIFF_MOTIV", "IS_CRUISE",
+}
+RAW_LEAN_BASE_DROPS = {
+    *V31_DROP_COLS,
+    "VIAJA_SOLO", "VIAJA_PAREJA", "VIAJA_HIJOS", "VIAJA_OTROSFAM", "VIAJA_AMIGOS", "VIAJA_COMPTRABAJO",
+    "ANT_ALOJA", "ANT_TRANSP", "ANT_PAQ", "ANT_ALOJA_LOGDAYS", "ANT_TRANSP_LOGDAYS",
+    "ANT_ALOJA_NOPROCEDE", "ANT_TRANSP_NOPROCEDE", "BOOKING_CHANNEL", "RESERV_ALOJA", "RESERV_TRANSP", "RESERV_PAQ",
+    "POSTTRIP_SURVEY_MISSING", "GRADO_SATISF", "FIDELIDAD_DEST",
+}
+RAW_LEAN_EX_DROPS = {
+    "GASTO_PATTERN", "VIAJA_COMPTRABAJO_FLAG", "NO_TRANS_EXPENSIVE", "PAQ_X_RESTO_ACT",
+    "PPAL_TRANSP_PAQ_NO", "RESERV_PAQ_OFFLINE", "RESERV_PAQ_NOSABE",
+    "ANT_MAX_LOGDAYS", "ANT_TRANSP_X_SQRTN", "ALOJA_CHANNEL_V2",
+    "N_NON_NA_ROW", "FIDELIDAD_4STATE", "IS_FIRST_TIME_DEST",
+}
+SVR_KEY_CATS_V31 = [
+    "PAISDEST", "ALOJAPRIN", "TRANSPRIN", "LODGING_REGIME", "PAQUETE", "MOTIV",
+    "TIPOVIAJ", "GASTO_ALOJA", "GASTO_TRANS", "GASTO_BAREST", "GASTO_ACT",
+    "GASTO_BIENDUR", "GASTO_RESTO", "NESTR_PPAL", "BOOKING_CHANNEL",
+    "ALOJA_CHANNEL_V2", "BLOQUE_ETAPAS", "FIDELIDAD_4STATE", "PAGO_ALOJA",
+    "PAGO_TRANS", "INGR_HOG", "VIAJA_SOLO", "VIAJA_AMIGOS", "GASTO_PATTERN",
+]
+
+
+KEEP_ACTI_ENGINEERED = {
+    "ACTI_BLOCK_STATE",
+    "ACTI_SPEND_RATIO",
+    "ACTI_TIER_LUX",
+    "ACTI_TIER_CULT",
+    "ACTI_TIER_LOW",
+    "ACTI_NAVEGA_SQRTN",
+    "ACTI_ESPECDEPOR_SQRTN",
+}
+
+
+def _is_raw_acti(col: str) -> bool:
+    return col.startswith("ACTI_") and col not in KEEP_ACTI_ENGINEERED
+
+
+def validate_feature_frame(df: pd.DataFrame, label: str = "features") -> None:
+    """Integrity guard: assert no all-NaN, constant, or infinite columns exist."""
+    for c in df.columns:
+        if pd.api.types.is_numeric_dtype(df[c]):
+            v = df[c].to_numpy(float)
+            assert not np.isinf(v).any(), f"[{label}] Infinite value in {c}"
+            fin = v[np.isfinite(v)]
+            assert len(fin) > 0, f"[{label}] All-NaN numeric column: {c}"
+            assert len(np.unique(fin)) > 1, f"[{label}] Constant/dead numeric column: {c}"
+        else:
+            assert df[c].nunique(dropna=True) > 1, f"[{label}] Constant/dead categorical column: {c}"
 
 
 def _clean_domain_block(
@@ -283,6 +372,7 @@ class FeaturePipeline:
         prior_slope_mode: str = "sqrt",
         cat_as_str: bool = False,
         drop_prior_cols: bool = False,
+        drop_hte: bool = False,
         n_cv_folds: int = 5,
         preserve_all: bool = False,
     ):
@@ -293,6 +383,7 @@ class FeaturePipeline:
         self.prior_slope_mode = prior_slope_mode
         self.cat_as_str = cat_as_str
         self.drop_prior_cols = drop_prior_cols
+        self.drop_hte = drop_hte
         self.n_cv_folds = n_cv_folds
         self.preserve_all = preserve_all
         self.cat_categories_: dict[str, pd.Index] = {}
@@ -317,7 +408,14 @@ class FeaturePipeline:
         return df
 
     @staticmethod
-    def _post_filter_columns(tr: pd.DataFrame, va: pd.DataFrame, cat_as_str: bool, drop_prior_cols: bool):
+    def _post_filter_columns(
+        tr: pd.DataFrame,
+        va: pd.DataFrame,
+        cat_as_str: bool,
+        drop_prior_cols: bool,
+        drop_hte: bool = False,
+        blocks: tuple[str, ...] = (),
+    ):
         if cat_as_str:
             cb_drops = CAT_ORDINAL_MIRRORS | CAT_TREE_ONLY_DROPS
             drop_cb = [c for c in cb_drops if c in tr.columns]
@@ -343,11 +441,28 @@ class FeaturePipeline:
                 tr = tr.drop(columns=drop_tr)
                 va = va.drop(columns=drop_tr)
 
+        if "v31_lean_raw" in blocks:
+            drop_raw = [c for c in tr.columns if c in RAW_LEAN_BASE_DROPS or _is_raw_acti(c) or c.startswith("HTE_")]
+            if drop_raw:
+                tr = tr.drop(columns=drop_raw)
+                va = va.drop(columns=drop_raw)
+        elif "v31_domain" in blocks:
+            drop_v31 = [c for c in tr.columns if c in V31_DROP_COLS or _is_raw_acti(c)]
+            if drop_v31:
+                tr = tr.drop(columns=drop_v31)
+                va = va.drop(columns=drop_v31)
+
         if drop_prior_cols:
             drop_p = [c for c in ("OOF_NIGHTLY_RATE", "OOF_NIGHTLY_LOG") if c in tr.columns]
             if drop_p:
                 tr = tr.drop(columns=drop_p)
                 va = va.drop(columns=drop_p)
+
+        if drop_hte:
+            drop_h = [c for c in tr.columns if c.startswith("HTE_")]
+            if drop_h:
+                tr = tr.drop(columns=drop_h)
+                va = va.drop(columns=drop_h)
         return tr, va
 
     def fit_transform_fold(self, X_raw_tr: pd.DataFrame, y_tr: np.ndarray, X_raw_va: pd.DataFrame):
@@ -407,10 +522,60 @@ class FeaturePipeline:
             for c in vp_tr.columns:
                 tr[c], va[c] = vp_tr[c].to_numpy(), vp_va[c].to_numpy()
 
+        if "v31_lean_raw" in self.blocks:
+            v31_tr = v31_domain_features(X_raw_tr)
+            v31_va = v31_domain_features(X_raw_va)
+            keep_ex = [c for c in v31_tr.columns if c not in RAW_LEAN_EX_DROPS]
+            tr = pd.concat([tr, v31_tr[keep_ex].set_axis(tr.index)], axis=1)
+            va = pd.concat([va, v31_va[keep_ex].set_axis(va.index)], axis=1)
+        elif "v31_domain" in self.blocks:
+            v31_tr = v31_domain_features(X_raw_tr)
+            v31_va = v31_domain_features(X_raw_va)
+            tr = pd.concat([tr, v31_tr], axis=1)
+            va = pd.concat([va, v31_va], axis=1)
+
+        if "v32_text" in self.blocks:
+            inc_cat = "v31_lean_raw" not in self.blocks
+            t32_tr = v32_text_semantic_features(X_raw_tr, include_cat_channel=inc_cat)
+            t32_va = v32_text_semantic_features(X_raw_va, include_cat_channel=inc_cat)
+            tr = pd.concat([tr, t32_tr.set_axis(tr.index)], axis=1)
+            va = pd.concat([va, t32_va.set_axis(va.index)], axis=1)
+
+        if "v34_air_trans" in self.blocks:
+            inc_cat = "v31_lean_raw" in self.blocks
+            a34_tr = v34_air_trans_features(X_raw_tr, include_cat=inc_cat)
+            a34_va = v34_air_trans_features(X_raw_va, include_cat=inc_cat)
+            tr = pd.concat([tr, a34_tr.set_axis(tr.index)], axis=1)
+            va = pd.concat([va, a34_va.set_axis(va.index)], axis=1)
+
+        if "v34_gasto_pago" in self.blocks:
+            g34_tr = v34_gasto_pago_features(X_raw_tr)
+            g34_va = v34_gasto_pago_features(X_raw_va)
+            tr = pd.concat([tr, g34_tr.set_axis(tr.index)], axis=1)
+            va = pd.concat([va, g34_va.set_axis(va.index)], axis=1)
+
+        if "v35_sharing3" in self.blocks:
+            s35_tr = v35_sharing_features(X_raw_tr)
+            s35_va = v35_sharing_features(X_raw_va)
+            tr = pd.concat([tr, s35_tr.set_axis(tr.index)], axis=1)
+            va = pd.concat([va, s35_va.set_axis(va.index)], axis=1)
+        elif "v35_outeu_nat" in self.blocks:
+            s35_tr = v35_sharing_features(X_raw_tr, cols=("OUTEU_NATURE_SQRTN",))
+            s35_va = v35_sharing_features(X_raw_va, cols=("OUTEU_NATURE_SQRTN",))
+            tr = pd.concat([tr, s35_tr.set_axis(tr.index)], axis=1)
+            va = pd.concat([va, s35_va.set_axis(va.index)], axis=1)
+        elif "v35_solo_long" in self.blocks:
+            s35_tr = v35_sharing_features(X_raw_tr, cols=("SOLO_PAID_LONG",))
+            s35_va = v35_sharing_features(X_raw_va, cols=("SOLO_PAID_LONG",))
+            tr = pd.concat([tr, s35_tr.set_axis(tr.index)], axis=1)
+            va = pd.concat([va, s35_va.set_axis(va.index)], axis=1)
+
         if "peer_context" in self.blocks:
             pc_tr, pc_va = _peer_context_block(X_raw_tr, X_raw_va, apply_clean=self.apply_clean, native_na_applicable=self.native_na_applicable)
-            for c in pc_tr.columns:
-                tr[c], va[c] = pc_tr[c].to_numpy(), pc_va[c].to_numpy()
+            tr = pd.concat([tr, pc_tr], axis=1)
+            va = pd.concat([va, pc_va], axis=1)
+        else:
+            tr, va = tr.copy(), va.copy()
 
         s_tr = duration_scale(X_raw_tr, self.duration_mode)
         s_va = duration_scale(X_raw_va, self.duration_mode)
@@ -425,16 +590,30 @@ class FeaturePipeline:
                 alpha=25.0, slope_mode="concave", include_foreign_born=inc_fb,
                 include_abroad_lux=False, include_v25_physics=False,
             )
-            # CleanNightly gets v25_physics (-2.37 EUR gain!); PayerPoisson stays clean without v25_physics (avoids Poisson exp blowup!)
+            # CleanNightly gets v25_physics (-2.37 EUR gain!); v35_prior adds sharing5 + PayerTw135; v36_prior adds Wave 6 cost-splitting (-0.85 EUR blend)
+            use_robust = "robust_priors" in self.blocks
+            ridge_cls, payer_cls, ridge_alpha, payer_alpha = next(
+                (spec for key, spec in TRIP_PRIORS.items() if key in self.blocks),
+                (CleanNightlyRidgePrior, PayerPoissonPrior, 10.0, 0.004),
+            )
+            use_v36_prior = "v36_prior" in self.blocks or ridge_cls is not CleanNightlyRidgePrior
+            use_v35_prior = ("v35_prior" in self.blocks) or use_v36_prior
             p_full_tr, p_full_va, _ = crossfit_prior(
-                CleanNightlyRidgePrior, X_raw_tr, y_tr, X_raw_va, n_folds=self.n_cv_folds,
-                alpha=10.0, slope_mode=self.prior_slope_mode, include_foreign_born=inc_fb,
+                ridge_cls, X_raw_tr, y_tr, X_raw_va, n_folds=self.n_cv_folds,
+                alpha=ridge_alpha, slope_mode=self.prior_slope_mode, include_foreign_born=inc_fb,
                 include_abroad_lux=inc_al, include_v25_physics=inc_prior_v25,
+                include_v35_sharing=use_v35_prior,
+                include_v36_sharing=use_v36_prior,
+                irls_delta=2.5 if (use_robust and not use_v35_prior) else 0.0,
+                irls_iters=2 if (use_robust and not use_v35_prior) else 0,
+                wls_gamma=0.0,
             )
             p_pay_tr, p_pay_va, _ = crossfit_prior(
-                PayerPoissonPrior, X_raw_tr, y_tr, X_raw_va, n_folds=self.n_cv_folds,
-                alpha=0.004, duration_mode=self.duration_mode, min_frequency=5,
+                payer_cls, X_raw_tr, y_tr, X_raw_va, n_folds=self.n_cv_folds,
+                alpha=payer_alpha, duration_mode=self.duration_mode, min_frequency=5,
                 include_foreign_born=inc_fb, include_abroad_lux=inc_al, include_v25_physics=False,
+                include_v36_sharing=use_v36_prior,
+                tweedie_power=1.35 if (use_robust or use_v35_prior) else 1.0,
             )
 
             self.nightly_oof_tr_ = p_tree_tr
@@ -446,9 +625,47 @@ class FeaturePipeline:
             self.prior_oof_tr_ = 0.55 * p_full_tr + 0.45 * p_pay_tr
             self.prior_pred_va_ = 0.55 * p_full_va + 0.45 * p_pay_va
 
-            for df_out, pn, sc in ((tr, p_tree_tr, s_tr), (va, p_tree_va, s_va)):
-                df_out["OOF_NIGHTLY_RATE"] = pn / sc
-                df_out["OOF_NIGHTLY_LOG"] = np.log1p(np.maximum(pn, 0.0))
+            extra_tr: dict[str, np.ndarray] = {
+                "OOF_NIGHTLY_RATE": p_tree_tr / s_tr,
+                "OOF_NIGHTLY_LOG": np.log1p(np.maximum(p_tree_tr, 0.0)),
+            }
+            extra_va: dict[str, np.ndarray] = {
+                "OOF_NIGHTLY_RATE": p_tree_va / s_va,
+                "OOF_NIGHTLY_LOG": np.log1p(np.maximum(p_tree_va, 0.0)),
+            }
+
+            if "v31_domain" in self.blocks:
+                extra_tr.update({
+                    "PRIOR_LOG_MEAN": np.log1p(0.55 * p_full_tr + 0.45 * p_pay_tr),
+                    "PRIOR_LOG_DIFF": np.log((p_full_tr + 20.0) / (p_pay_tr + 20.0)),
+                    "PRIOR_NIGHTLY_RATE_V25": p_full_tr / s_tr,
+                    "PRIOR_PAYER_RATE": p_pay_tr / s_tr,
+                })
+                extra_va.update({
+                    "PRIOR_LOG_MEAN": np.log1p(0.55 * p_full_va + 0.45 * p_pay_va),
+                    "PRIOR_LOG_DIFF": np.log((p_full_va + 20.0) / (p_pay_va + 20.0)),
+                    "PRIOR_NIGHTLY_RATE_V25": p_full_va / s_va,
+                    "PRIOR_PAYER_RATE": p_pay_va / s_va,
+                })
+
+            if "prior_n31" in self.blocks:
+                n31_tr, n31_va, _ = crossfit_prior(
+                    NightlyRidgeV31Prior, X_raw_tr, y_tr, X_raw_va,
+                    n_folds=self.n_cv_folds, alpha=25.0, wls_gamma=0.50, slope_mode="sqrt",
+                )
+                extra_tr.update({
+                    "PRIOR_N31_RATE": n31_tr / s_tr,
+                    "PRIOR_N31_LOG": np.log1p(np.maximum(n31_tr, 0.0)),
+                    "PRIOR_N31_DIFF_PAY": np.log((n31_tr + 20.0) / (p_pay_tr + 20.0)),
+                })
+                extra_va.update({
+                    "PRIOR_N31_RATE": n31_va / s_va,
+                    "PRIOR_N31_LOG": np.log1p(np.maximum(n31_va, 0.0)),
+                    "PRIOR_N31_DIFF_PAY": np.log((n31_va + 20.0) / (p_pay_va + 20.0)),
+                })
+
+            tr = pd.concat([tr, pd.DataFrame(extra_tr, index=tr.index)], axis=1)
+            va = pd.concat([va, pd.DataFrame(extra_va, index=va.index)], axis=1)
         else:
             self.nightly_oof_tr_ = None
             self.nightly_pred_va_ = None
@@ -462,8 +679,8 @@ class FeaturePipeline:
         if "knn_peer" in self.blocks and self.prior_oof_tr_ is not None:
             knn = GroupedKNNPriorResidual(k=45, duration_mode=self.duration_mode)
             k_tr, k_va = knn.fit_transform_pair(X_raw_tr, y_tr, self.prior_oof_tr_, X_raw_va, n_folds=self.n_cv_folds)
-            for c in k_tr.columns:
-                tr[c], va[c] = k_tr[c].to_numpy(), k_va[c].to_numpy()
+            tr = pd.concat([tr, k_tr.set_axis(tr.index)], axis=1)
+            va = pd.concat([va, k_va.set_axis(va.index)], axis=1)
 
         if "hte" in self.blocks:
             inc_hte_v25 = ("hte_v25" in self.blocks) or ("v25_physics" in self.blocks)
@@ -475,11 +692,14 @@ class FeaturePipeline:
                 abroad_fallback=False,
             )
             h_tr, h_va = hte.fit_transform_pair(X_raw_tr, y_tr, X_raw_va, n_folds=self.n_cv_folds)
-            for c in h_tr.columns:
-                tr[c], va[c] = h_tr[c].to_numpy(), h_va[c].to_numpy()
+            tr = pd.concat([tr, h_tr.set_axis(tr.index)], axis=1)
+            va = pd.concat([va, h_va.set_axis(va.index)], axis=1)
 
         if not self.preserve_all:
-            tr, va = self._post_filter_columns(tr, va, cat_as_str=self.cat_as_str, drop_prior_cols=self.drop_prior_cols)
+            tr, va = self._post_filter_columns(
+                tr, va, cat_as_str=self.cat_as_str, drop_prior_cols=self.drop_prior_cols,
+                drop_hte=self.drop_hte, blocks=self.blocks,
+            )
 
         cat_cols = [c for c in tr.columns if not pd.api.types.is_numeric_dtype(tr[c])]
         if "CCAA_RESIDENCIA" in tr.columns and "CCAA_RESIDENCIA" not in cat_cols:
@@ -549,6 +769,7 @@ def get_cached_fold_features(
     prior_slope_mode: str = "sqrt",
     cat_as_str: bool = False,
     drop_prior_cols: bool = False,
+    drop_hte: bool = False,
     n_cv_folds: int = 5,
 ):
     """Build or load leak-free fold features from memory/disk cache (full cols cached before post-filtering)."""
@@ -602,7 +823,9 @@ def get_cached_fold_features(
     ) = entry
     tr = tr_full.copy()
     va = va_full.copy()
-    tr, va = FeaturePipeline._post_filter_columns(tr, va, cat_as_str=cat_as_str, drop_prior_cols=drop_prior_cols)
+    tr, va = FeaturePipeline._post_filter_columns(
+        tr, va, cat_as_str=cat_as_str, drop_prior_cols=drop_prior_cols, drop_hte=drop_hte, blocks=blocks
+    )
 
     cat_set = set(cat_cols_full)
     cat_cols = [c for c in tr.columns if c in cat_set]
@@ -623,6 +846,7 @@ def get_cached_fold_features(
         prior_slope_mode=prior_slope_mode,
         cat_as_str=cat_as_str,
         drop_prior_cols=drop_prior_cols,
+        drop_hte=drop_hte,
         n_cv_folds=n_cv_folds,
     )
     pipe.cat_cols_ = cat_cols

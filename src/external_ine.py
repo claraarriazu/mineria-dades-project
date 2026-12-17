@@ -10,6 +10,8 @@ Sources (all public, free, aggregate official statistics from Spain's INE):
 """
 
 INE_NATIONAL_ADR_AUG25 = 155.52
+# Table 2058, gold stars, EUR per night before normalization.
+INE_STAR_ADR_AUG25 = {1: 97.30, 2: 102.00, 3: 135.31, 4: 163.87, 5: 337.63}
 
 INE_PROV_ADR_AUG25 = {
     "Balears (Illes)": 211.23,

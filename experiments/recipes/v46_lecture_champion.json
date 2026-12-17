@@ -1,0 +1,209 @@
+{
+  "recipe_name": "v46_lecture_champion",
+  "cv_metrics": {
+    "n_repeats": 4,
+    "n_folds_total": 20,
+    "val_rmse": 130.2613,
+    "fold_sd": 10.599,
+    "max_fold": 145.7754,
+    "min_fold": 106.3507,
+    "pooled_rmse": 130.6503,
+    "rep_means": {
+      "r0": 130.0777,
+      "r1": 129.915,
+      "r2": 130.7868,
+      "r100": 130.2659
+    },
+    "long71_rmse": 334.2535,
+    "disagree_rmse": 234.4988,
+    "buckets": {
+      "0_500": {
+        "n": 3068,
+        "rmse": 54.72,
+        "bias": 13.06,
+        "se_share_pct": 11.16
+      },
+      "500_1000": {
+        "n": 1188,
+        "rmse": 126.85,
+        "bias": 10.24,
+        "se_share_pct": 23.22
+      },
+      "1000_2000": {
+        "n": 450,
+        "rmse": 245.23,
+        "bias": -54.62,
+        "se_share_pct": 32.87
+      },
+      "2000_3500": {
+        "n": 92,
+        "rmse": 446.53,
+        "bias": -179.03,
+        "se_share_pct": 22.28
+      },
+      "3500_plus": {
+        "n": 25,
+        "rmse": 587.17,
+        "bias": -265.96,
+        "se_share_pct": 10.47
+      }
+    }
+  },
+  "tailcal": {
+    "a": 1.0,
+    "b": 0.0,
+    "threshold": 1400.0
+  },
+  "pred_floor": 14.0,
+  "members": [
+    {
+      "run_id": "v46_s4_svr_quadratic",
+      "weight": 0.5,
+      "model_family": "Poly2-SVR",
+      "config": {
+        "model_type": "svr_v31",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors",
+          "hte",
+          "prior_v25",
+          "v31_domain",
+          "prior_n31",
+          "v32_text",
+          "v46_prior",
+          "v35_outeu_nat"
+        ],
+        "apply_clean": false,
+        "native_na_applicable": true,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "resid_wls",
+          "kernel": "poly",
+          "degree": 2,
+          "C": 56.0,
+          "epsilon": 8.0,
+          "coef0": 0.0,
+          "gamma_wls": 0.6,
+          "imp_type": "shap",
+          "imp_beta": 0.175,
+          "rare_min_freq": 3,
+          "pred_floor": 14.0,
+          "drop_hte": true,
+          "ohe_scale": 0.75,
+          "residual_power": 0.5,
+          "nightly_share": 0.35,
+          "asinh_scale": 1.5,
+          "residual_share": 0.8
+        }
+      }
+    },
+    {
+      "run_id": "v46_s4_krr_trip_cost",
+      "weight": 0.2,
+      "model_family": "LS-SVM-Poly2",
+      "config": {
+        "model_type": "svr_v31",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "priors",
+          "hte",
+          "prior_v25",
+          "v31_domain",
+          "prior_n31",
+          "v32_text",
+          "v46_prior",
+          "v35_outeu_nat"
+        ],
+        "apply_clean": false,
+        "native_na_applicable": true,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "resid_wls",
+          "estimator": "krr",
+          "kernel": "poly",
+          "degree": 2,
+          "krr_alpha": 3.0,
+          "coef0": 0.3,
+          "gamma_wls": 0.95,
+          "imp_type": "shap",
+          "imp_beta": 0.25,
+          "rare_min_freq": 3,
+          "pred_floor": 14.0,
+          "drop_hte": true,
+          "asinh_scale": 1.5
+        }
+      }
+    },
+    {
+      "run_id": "v41_s4_lgb_raw_tw160_full_rows",
+      "weight": 0.3,
+      "model_family": "LightGBM-RawTW",
+      "config": {
+        "model_type": "lgb_es",
+        "blocks": [
+          "base_clean",
+          "clean_domain",
+          "clean_geo",
+          "foreign_born",
+          "abroad_lux",
+          "peer_context",
+          "v31_lean_raw",
+          "v32_text",
+          "v34_air_trans",
+          "v35_solo_long"
+        ],
+        "apply_clean": false,
+        "native_na_applicable": true,
+        "duration_mode": "sqrt",
+        "prior_slope_mode": "sqrt",
+        "dup_weight_mode": "none",
+        "outlier_weight_mode": "none",
+        "drop_prior_cols": true,
+        "n_inner_folds": 0,
+        "params": {
+          "mode": "raw_tweedie",
+          "tweedie_variance_power": 1.6,
+          "alpha": 0.0,
+          "n_estimators": 2000,
+          "learning_rate": 0.015,
+          "max_depth": 4,
+          "num_leaves": 14,
+          "min_child_samples": 8,
+          "reg_lambda": 30.0,
+          "reg_alpha": 1.0,
+          "colsample_bytree": 0.7,
+          "n_seeds": 5,
+          "subsample": 1.0
+        }
+      }
+    }
+  ],
+  "regime_gate": {
+    "d_outeu": 0.5,
+    "d_es_paid": 0
+  },
+  "bias_cal": {
+    "power": 0.5,
+    "c": 0.317
+  }
+}

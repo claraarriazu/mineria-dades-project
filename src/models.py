@@ -1,16 +1,17 @@
-"""Stage 3 & 4: Course-aligned, model families with strictly nested inner-CV ES calibration."""
+"""Stage 3 & 4: Lecture-aligned model families (GBDT, Bagging/RF/ET, SVR, KNN) with leak-free CV."""
 
+import os
 import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
-import torch
 from catboost import CatBoostRegressor, Pool
 from lightgbm import LGBMRegressor, early_stopping
 from scipy.optimize import minimize
 from sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor
 from sklearn.kernel_approximation import Nystroem
+from sklearn.kernel_ridge import KernelRidge
 from sklearn.linear_model import Ridge
 from sklearn.preprocessing import OneHotEncoder, SplineTransformer, StandardScaler
 from sklearn.svm import SVR
@@ -18,7 +19,7 @@ from xgboost import XGBRegressor
 
 from .config import NON_MARKET_LODGING, SEED, seed_everything
 from .data_prep import duplicate_sample_weights, train_outlier_weights
-from .features import ALL_BLOCKS, FeaturePipeline, get_cached_fold_features
+from .features import ALL_BLOCKS, SVR_KEY_CATS_V31, FeaturePipeline, get_cached_fold_features
 from .priors import (
     CleanNightlyRidgePrior,
     GroupedKNNPriorResidual,
@@ -69,11 +70,14 @@ def _augment_payer_df(
     return df_tr, df_va
 
 
-def _disagree_mask(df_raw: pd.DataFrame) -> np.ndarray:
-    return (
+def _disagree_mask(df_raw: pd.DataFrame, exclude_etapas: bool = False) -> np.ndarray:
+    m = (
         df_raw["ALOJAPRIN"].astype(str).isin(NON_MARKET_LODGING)
         & (df_raw["GASTO_ALOJA"].astype(str) == "Sí")
-    ).to_numpy(bool)
+    )
+    if exclude_etapas and "BLOQUE_ETAPAS" in df_raw.columns:
+        m = m & (df_raw["BLOQUE_ETAPAS"].astype(str) != "Sí")
+    return m.to_numpy(bool)
 
 
 def _clip_numeric_to_train(tr_df: pd.DataFrame, va_df: pd.DataFrame, num_cols: list[str]):
@@ -105,6 +109,12 @@ def _combined_weights(
     return (w / max(float(w.mean()), 1e-12)) if normalize_mean else w
 
 
+def _price_weighted_cost(amount, rate, floor):
+    """Combine aligned euro estimates. Ridge gets 10% at a €200 midpoint and 50% from €1,000."""
+    midpoint = (amount + rate) / 2
+    return np.maximum(floor, rate + np.minimum(midpoint / 1000, 1) * (midpoint - rate))
+
+
 def _resolve_target_setup(
     X_raw_tr: pd.DataFrame,
     y_tr: np.ndarray,
@@ -128,6 +138,10 @@ def _resolve_target_setup(
             f"Config mode={mode}, alpha={alpha} requires 'priors' in blocks (silent prior injection is forbidden)."
         )
 
+    if mode == "raw_tweedie":
+        w_tr = _combined_weights(X_raw_tr, y_tr, np.ones(len(y_tr), dtype=float), cfg, normalize_mean=norm_w) * w_scale
+        return y_tr.astype(float), w_tr, np.ones(len(y_tr), dtype=float), np.ones(len(X_raw_va), dtype=float), None, None
+
     if mode == "payer_ratio":
         assert pipe.payer_oof_tr_ is not None and pipe.payer_pred_va_ is not None
         c_tr, c_va = pipe.payer_oof_tr_, pipe.payer_pred_va_
@@ -141,9 +155,22 @@ def _resolve_target_setup(
         if mode == "nightly_resid_wls":
             c_tr = pipe.nightly_full_oof_tr_ if pipe.nightly_full_oof_tr_ is not None else pipe.nightly_oof_tr_
             c_va = pipe.nightly_full_pred_va_ if pipe.nightly_full_pred_va_ is not None else pipe.nightly_pred_va_
+        elif cfg.params.get("nightly_share") == "by_price":
+            floor = float(cfg.params["pred_floor"])
+            c_tr = _price_weighted_cost(pipe.nightly_full_oof_tr_, pipe.payer_oof_tr_, floor)
+            c_va = _price_weighted_cost(pipe.nightly_full_pred_va_, pipe.payer_pred_va_, floor)
+        elif "nightly_share" in cfg.params:
+            share = float(cfg.params["nightly_share"])
+            if not 0 <= share <= 1:
+                raise ValueError("nightly_share must be between 0 and 1")
+            c_tr = share * pipe.nightly_full_oof_tr_ + (1 - share) * pipe.payer_oof_tr_
+            c_va = share * pipe.nightly_full_pred_va_ + (1 - share) * pipe.payer_pred_va_
         else:
             c_tr, c_va = pipe.prior_oof_tr_, pipe.prior_pred_va_
         assert c_tr is not None and c_va is not None
+        # Adjust residual variance without changing the exposure used when fitting the priors.
+        power = float(cfg.params.get("residual_power", 1.0))
+        s_tr, s_va = s_tr ** power, s_va ** power
         target_tr = (y_tr - c_tr) / s_tr
         if mode in ("resid_wls", "nightly_resid_wls") or (mode == "linear_resid" and float(cfg.params.get("gamma_wls", 0.0)) > 0.0):
             gamma_wls = float(cfg.params.get("gamma_wls", 0.50))
@@ -269,18 +296,21 @@ def _fit_lgb_es(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, return_mo
     }
     mode = p["mode"]
     is_mse_mode = mode in ("resid_rmse", "resid_wls", "nightly_resid_wls", "linear_resid")
+    obj_override = p.get("objective")
     disagrees_fb = bool(p.get("disagrees_fallback", False))
+    disagrees_ex_et = bool(p.get("disagrees_exclude_etapas", False))
+    drop_hte = bool(p.get("drop_hte", False))
 
     def _post_euro(pred_scaled: np.ndarray, mult: np.ndarray, base: np.ndarray | None, X_raw: pd.DataFrame) -> np.ndarray:
         eur = _to_euro(pred_scaled, mult, base)
         if disagrees_fb and base is not None:
-            eur = np.where(_disagree_mask(X_raw), np.maximum(base, 0.0), eur)
+            eur = np.where(_disagree_mask(X_raw, exclude_etapas=disagrees_ex_et), np.maximum(base, 0.0), eur)
         return eur
 
     def make_lgb(n_est: int, rs: int, for_es: bool) -> LGBMRegressor:
+        obj = obj_override if obj_override is not None else ("regression" if is_mse_mode else "tweedie")
         kw = dict(
-            objective="regression" if is_mse_mode else "tweedie",
-            tweedie_variance_power=p["tweedie_variance_power"],
+            objective=obj,
             extra_trees=bool(p.get("extra_trees", mode == "extratrees")),
             n_estimators=n_est,
             learning_rate=p["learning_rate"],
@@ -296,9 +326,13 @@ def _fit_lgb_es(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, return_mo
             cat_smooth=p["cat_smooth"],
             max_cat_to_onehot=p["max_cat_to_onehot"],
             random_state=rs,
-            n_jobs=8,
+            n_jobs=int(os.environ.get("ETR_N_JOBS", "4")),
             verbose=-1,
         )
+        if obj == "tweedie":
+            kw["tweedie_variance_power"] = p["tweedie_variance_power"]
+        elif obj == "huber":
+            kw["alpha"] = float(p.get("huber_alpha", 100.0))
         if mode == "linear_resid":
             kw["linear_tree"] = True
             kw["linear_lambda"] = float(p.get("linear_lambda", 60.0))
@@ -317,7 +351,7 @@ def _fit_lgb_es(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, return_mo
                 native_na_applicable=cfg.native_na_applicable,
                 duration_mode=cfg.duration_mode, prior_slope_mode=cfg.prior_slope_mode,
                 cat_as_str=False, drop_prior_cols=cfg.drop_prior_cols,
-                n_cv_folds=4,
+                drop_hte=drop_hte, n_cv_folds=4,
             )
             in_tr_df, in_va_df = _augment_payer_df(in_tr_df, in_va_df, in_pipe, mode, p)
             if mode == "linear_resid":
@@ -355,7 +389,7 @@ def _fit_lgb_es(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, return_mo
         native_na_applicable=cfg.native_na_applicable,
         duration_mode=cfg.duration_mode, prior_slope_mode=cfg.prior_slope_mode,
         cat_as_str=False, drop_prior_cols=cfg.drop_prior_cols,
-        n_cv_folds=5,
+        drop_hte=drop_hte, n_cv_folds=5,
     )
     tr_df, va_df = _augment_payer_df(tr_df, va_df, pipe, mode, p)
     if mode == "linear_resid":
@@ -430,7 +464,7 @@ def _fit_cat_es(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, return_mo
             subsample=p["subsample"],
             grow_policy=p["grow_policy"],
             random_seed=rs,
-            thread_count=8,
+            thread_count=int(os.environ.get("ETR_N_JOBS", "4")),
             verbose=0,
             allow_writing_files=False,
         )
@@ -536,14 +570,16 @@ def _fit_xgb_es_gpu(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, retur
     }
     mode = p["mode"]
     is_mse_mode = mode in ("resid_rmse", "resid_wls", "nightly_resid_wls")
-    obj = "reg:squarederror" if is_mse_mode else "reg:tweedie"
+    obj = p.get("objective", "reg:squarederror" if is_mse_mode else "reg:tweedie")
     disagrees_fb = bool(p.get("disagrees_fallback", False))
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    disagrees_ex_et = bool(p.get("disagrees_exclude_etapas", False))
+    drop_hte = bool(p.get("drop_hte", False))
+    device = "cuda" if p.get("use_gpu", True) else "cpu"
 
     def _post_euro(pred_scaled: np.ndarray, mult: np.ndarray, base: np.ndarray | None, X_raw: pd.DataFrame) -> np.ndarray:
         eur = _to_euro(pred_scaled, mult, base)
         if disagrees_fb and base is not None:
-            eur = np.where(_disagree_mask(X_raw), np.maximum(base, 0.0), eur)
+            eur = np.where(_disagree_mask(X_raw, exclude_etapas=disagrees_ex_et), np.maximum(base, 0.0), eur)
         return eur
 
     def make_xgb(n_est: int, rs: int, eval_fn=None, es_rounds=None) -> XGBRegressor:
@@ -564,8 +600,14 @@ def _fit_xgb_es_gpu(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, retur
             device=device,
             random_state=rs,
         )
+        if "max_cat_to_onehot" in p:
+            kw["max_cat_to_onehot"] = int(p["max_cat_to_onehot"])
+        if "max_cat_threshold" in p:
+            kw["max_cat_threshold"] = int(p["max_cat_threshold"])
         if obj == "reg:tweedie":
             kw["tweedie_variance_power"] = p["tweedie_variance_power"]
+        elif obj == "reg:pseudohubererror":
+            kw["huber_slope"] = float(p.get("huber_slope", 110.0))
         if eval_fn is not None and es_rounds is not None:
             kw["eval_metric"] = eval_fn
             kw["early_stopping_rounds"] = es_rounds
@@ -582,7 +624,7 @@ def _fit_xgb_es_gpu(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, retur
                 native_na_applicable=cfg.native_na_applicable,
                 duration_mode=cfg.duration_mode, prior_slope_mode=cfg.prior_slope_mode,
                 cat_as_str=False, drop_prior_cols=cfg.drop_prior_cols,
-                n_cv_folds=4,
+                drop_hte=drop_hte, n_cv_folds=4,
             )
             in_tr_df, in_va_df = _augment_payer_df(in_tr_df, in_va_df, in_pipe, mode, p)
             t_in_tr, w_in_tr, _, mult_in_va, _, base_in_va = _resolve_target_setup(
@@ -614,7 +656,7 @@ def _fit_xgb_es_gpu(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, retur
         native_na_applicable=cfg.native_na_applicable,
         duration_mode=cfg.duration_mode, prior_slope_mode=cfg.prior_slope_mode,
         cat_as_str=False, drop_prior_cols=cfg.drop_prior_cols,
-        n_cv_folds=5,
+        drop_hte=drop_hte, n_cv_folds=5,
     )
     tr_df, va_df = _augment_payer_df(tr_df, va_df, pipe, mode, p)
     target_tr, w_tr, mult_tr, mult_va, base_tr, base_va = _resolve_target_setup(
@@ -675,6 +717,7 @@ def _fit_bagged_forest(
     seed_everything(seed)
     p = {**default_params, **cfg.params}
     mode = p.get("mode", "tweedie")
+    drop_hte = bool(p.get("drop_hte", False))
 
     def run_forest(in_tr_raw, in_y_tr, in_va_raw, in_tr_df, in_va_df, in_pipe, rs: int):
         N_tr, N_va, Z_tr, Z_va = _prep_dense_ohe(in_tr_df, in_va_df, in_pipe, min_freq=p["min_frequency"])
@@ -704,7 +747,7 @@ def _fit_bagged_forest(
                 native_na_applicable=cfg.native_na_applicable,
                 duration_mode=cfg.duration_mode, prior_slope_mode=cfg.prior_slope_mode,
                 cat_as_str=False, drop_prior_cols=cfg.drop_prior_cols,
-                n_cv_folds=4,
+                drop_hte=drop_hte, n_cv_folds=4,
             )
             _, p_va_in, _ = run_forest(X_raw_tr.iloc[itr], y_tr[itr], X_raw_tr.iloc[iva], in_tr_df, in_va_df, in_pipe, seed + f_in)
             inner_oof[iva] = p_va_in
@@ -717,7 +760,7 @@ def _fit_bagged_forest(
         native_na_applicable=cfg.native_na_applicable,
         duration_mode=cfg.duration_mode, prior_slope_mode=cfg.prior_slope_mode,
         cat_as_str=False, drop_prior_cols=cfg.drop_prior_cols,
-        n_cv_folds=5,
+        drop_hte=drop_hte, n_cv_folds=5,
     )
     tr_pred, p_va, full_model = run_forest(X_raw_tr, y_tr, X_raw_va, tr_df, va_df, pipe, seed + 1000)
     pred_va = check_predictions(p_va, len(X_raw_va))
@@ -751,8 +794,9 @@ def _fit_rf_pow25(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, return_
 
 
 # ---------------------------------------------------------------------------
-# 7. Smooth Kernel, Multi-Kernel Spline & RBF SVR Residuals
+# 7. Support Vector Regression (SVR) & KNN Residual Models
 # ---------------------------------------------------------------------------
+
 
 def _fit_kernel_nystroem(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, return_models: bool):
     seed_everything(seed)
@@ -880,13 +924,14 @@ def _fit_svr_resid(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, return
     seed_everything(seed)
     p = {"mode": "resid_rmse", "C": 120.0, "epsilon": 8.0, "gamma": "scale", "min_frequency": 5, **cfg.params}
     mode = p["mode"]
+    drop_hte = bool(p.get("drop_hte", False))
     tr_df, va_df, pipe = get_cached_fold_features(
         X_raw_tr, y_tr, X_raw_va,
         blocks=cfg.blocks, apply_clean=cfg.apply_clean,
         native_na_applicable=cfg.native_na_applicable,
         duration_mode=cfg.duration_mode, prior_slope_mode=cfg.prior_slope_mode,
         cat_as_str=False, drop_prior_cols=cfg.drop_prior_cols,
-        n_cv_folds=5,
+        drop_hte=drop_hte, n_cv_folds=5,
     )
     N_tr, N_va, Z_tr, Z_va = _prep_dense_ohe(tr_df, va_df, pipe, min_freq=p["min_frequency"])
     target_tr, w_tr, s_tr, s_va, c_tr, c_va = _resolve_target_setup(
@@ -937,6 +982,253 @@ def _fit_knn_prior_resid(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, 
     return pred_va, None, info, (knn if return_models else None)
 
 
+def _append_smooth_numeric(df_x: pd.DataFrame, df_raw: pd.DataFrame) -> pd.DataFrame:
+    out = df_x.copy()
+    n = np.maximum(pd.to_numeric(df_raw["NPERNOC"], errors="coerce").fillna(0.0).to_numpy(float), 0.0)
+    out["N_LOG1P"] = np.log1p(n)
+    out["N_SQRT"] = np.sqrt(n + 5.0)
+    out["N_POW25"] = (n + 3.0) ** 0.25
+    out["EDAD_LOG"] = np.log1p(np.maximum(pd.to_numeric(df_raw["EDAD"], errors="coerce").fillna(40.0).to_numpy(float), 0.0))
+    out["MIEMV_LOG"] = np.log1p(np.maximum(pd.to_numeric(df_raw["MIEMV"], errors="coerce").fillna(1.0).to_numpy(float), 1.0))
+    return out
+
+
+def _kernel_numeric(train, valid, scale):
+    """Fit on finite training features and apply the same bounded numeric transform to both splits."""
+    sc = StandardScaler()
+    a = np.clip(sc.fit_transform(train), -5.0, 5.0)
+    b = np.clip(sc.transform(valid), -5.0, 5.0)
+    if scale is not None:
+        if not np.isfinite(scale) or scale <= 0:
+            raise ValueError("asinh_scale must be positive and finite")
+        # A rare indicator can dominate a squared dot product even after standardization.
+        a = scale * np.arcsinh(a / scale)
+        b = scale * np.arcsinh(b / scale)
+    return sc, a, b
+
+
+def _fit_svr_v31(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, return_models: bool):
+    """Feature-importance-weighted Poly-2/RBF Support Vector Regression (MEMDA-SVM.pdf) on WLS prior residuals."""
+    seed_everything(seed)
+    p = {
+        "mode": "resid_wls",
+        "kernel": "poly",
+        "degree": 2,
+        "C": 35.0,
+        "epsilon": 4.0,
+        "gamma": "scale",
+        "coef0": 0.50,
+        "gamma_wls": 0.95,
+        "imp_type": "gain",
+        "imp_beta": 0.50,
+        "min_frequency": 10,
+        "rare_min_freq": 10,
+        "ohe_scale": 0.65,
+        "hard_weight_boost": 0.0,
+        "pred_floor": 0.0,
+        "drop_hte": True,
+        "estimator": "svr",  # "svr" | "krr" (L2-loss Least-Squares SVM via KernelRidge)
+        "krr_alpha": 3.0,
+        "rbf_gamma_mult": 0.35,
+        **cfg.params,
+    }
+    mode = p["mode"]
+    drop_hte = bool(p["drop_hte"])
+    tr_df, va_df, pipe = get_cached_fold_features(
+        X_raw_tr, y_tr, X_raw_va,
+        blocks=cfg.blocks, apply_clean=cfg.apply_clean,
+        native_na_applicable=cfg.native_na_applicable,
+        duration_mode=cfg.duration_mode, prior_slope_mode=cfg.prior_slope_mode,
+        cat_as_str=False, drop_prior_cols=cfg.drop_prior_cols,
+        drop_hte=drop_hte, n_cv_folds=5,
+    )
+    tr_df = _append_smooth_numeric(tr_df, X_raw_tr)
+    va_df = _append_smooth_numeric(va_df, X_raw_va)
+
+    cat_src = ["ALOJA_CHANNEL_V3" if (c == "ALOJA_CHANNEL_V2" and "ALOJA_CHANNEL_V3" in tr_df.columns) else c for c in SVR_KEY_CATS_V31]
+    num_cols = [c for c in tr_df.columns if pd.api.types.is_numeric_dtype(tr_df[c])]
+    cat_cols = [c for c in cat_src if c in tr_df.columns]
+    N_tr = tr_df[num_cols].to_numpy(float)
+    N_va = va_df[num_cols].to_numpy(float)
+    med = np.where(np.isfinite(m := np.nanmedian(N_tr, axis=0)), m, 0.0)
+    N_tr = np.where(np.isfinite(N_tr), N_tr, med)
+    N_va = np.where(np.isfinite(N_va), N_va, med)
+
+    sc, N_tr_s, N_va_s = _kernel_numeric(N_tr, N_va, p.get("asinh_scale"))
+    rare_mf = int(p["rare_min_freq"])
+    base_mf = int(p["min_frequency"])
+    rare_cats = {"TRANSPRIN", "ALOJAPRIN", "MOTIV", "ALOJA_CHANNEL_V2", "ALOJA_CHANNEL_V3"}
+    if rare_mf < base_mf:
+        c_key = [c for c in cat_cols if c in rare_cats]
+        c_rest = [c for c in cat_cols if c not in rare_cats]
+        o_key = OneHotEncoder(handle_unknown="ignore", min_frequency=rare_mf, sparse_output=False)
+        o_rest = OneHotEncoder(handle_unknown="ignore", min_frequency=base_mf, sparse_output=False)
+        Z_tr = np.hstack([o_key.fit_transform(tr_df[c_key].astype(object).fillna("NA")), o_rest.fit_transform(tr_df[c_rest].astype(object).fillna("NA"))])
+        Z_va = np.hstack([o_key.transform(va_df[c_key].astype(object).fillna("NA")), o_rest.transform(va_df[c_rest].astype(object).fillna("NA"))])
+        ohe = (o_key, o_rest)
+    else:
+        ohe = OneHotEncoder(handle_unknown="ignore", min_frequency=base_mf, sparse_output=False)
+        Z_tr = ohe.fit_transform(tr_df[cat_cols].astype(object).fillna("NA"))
+        Z_va = ohe.transform(va_df[cat_cols].astype(object).fillna("NA"))
+    X_tr_m = np.hstack([N_tr_s, Z_tr * float(p["ohe_scale"])])
+    X_va_m = np.hstack([N_va_s, Z_va * float(p["ohe_scale"])])
+
+    target_tr, w_tr, s_tr, s_va, c_tr, c_va = _resolve_target_setup(
+        X_raw_tr, y_tr, X_raw_va, pipe, cfg, mode, 0.0
+    )
+    assert c_tr is not None and c_va is not None
+
+    # Fold-internal supervised metric scaling (Huber LGBM gain or exact C++ TreeSHAP -> kernel weights)
+    s_imp = duration_scale(X_raw_tr, cfg.duration_mode)
+    w_imp = (s_imp ** 2) * ((np.clip(pipe.prior_oof_tr_, 50.0, 6000.0) / 500.0) ** (-0.95))
+    w_imp /= w_imp.mean()
+    m_imp = LGBMRegressor(
+        objective="huber", alpha=80.0, n_estimators=220, learning_rate=0.04,
+        max_depth=4, num_leaves=12, min_child_samples=20, colsample_bytree=0.55,
+        random_state=seed, n_jobs=2, verbose=-1,
+    ).fit(X_tr_m, (y_tr - pipe.prior_oof_tr_) / s_imp, sample_weight=w_imp)
+    imp_type = str(p["imp_type"])
+    g_gain = m_imp.booster_.feature_importance(importance_type="gain").astype(float)
+    g_gain = (g_gain + g_gain.mean() * 0.04) / max(g_gain.mean(), 1e-12)
+    if imp_type == "gain":
+        g = g_gain
+    else:
+        contrib = m_imp.predict(X_tr_m, pred_contrib=True)[:, :-1]
+        if imp_type == "shap_unw":
+            g_s = np.abs(contrib).mean(axis=0)
+        else:
+            g_s = np.average(np.abs(contrib), axis=0, weights=w_imp)
+        g_s = (g_s + g_s.mean() * 0.04) / max(g_s.mean(), 1e-12)
+        g = g_s if imp_type in ("shap", "shap_unw") else (0.5 * g_gain + 0.5 * g_s)
+    sw = np.clip(g ** float(p["imp_beta"]), 0.15, 3.5)
+
+    hw_boost = float(p["hard_weight_boost"])
+    if hw_boost > 0.0:
+        hard = (
+            (~X_raw_tr["PAISDEST"].isin(["España", "Resto de Europa"]))
+            | (X_raw_tr["GASTO_BIENDUR"] == "Sí")
+            | (X_raw_tr["TRANSPRIN"] == "Crucero")
+        ).to_numpy(float)
+        w_tr = w_tr * (1.0 + hw_boost * hard)
+        w_tr = w_tr / max(float(w_tr.mean()), 1e-12)
+
+    X_tr_u, X_va_u = X_tr_m * sw, X_va_m * sw
+    if str(p["estimator"]) == "krr":
+        gam_sc = 1.0 / max(X_tr_u.shape[1] * float(X_tr_u.var()), 1e-12)
+        if p["kernel"] == "rbf":
+            gam_val = gam_sc * float(p["rbf_gamma_mult"])
+            svr = KernelRidge(alpha=float(p["krr_alpha"]), kernel="rbf", gamma=gam_val)
+        else:
+            svr = KernelRidge(
+                alpha=float(p["krr_alpha"]), kernel=p["kernel"], degree=int(p["degree"]),
+                gamma=gam_sc, coef0=float(p["coef0"]),
+            )
+    else:
+        svr = SVR(
+            kernel=p["kernel"], degree=int(p["degree"]), C=float(p["C"]),
+            epsilon=float(p["epsilon"]), gamma=p["gamma"], coef0=float(p["coef0"]),
+            cache_size=500,
+        )
+    svr.fit(X_tr_u, target_tr, sample_weight=w_tr)
+    floor = float(p["pred_floor"])
+    share = float(p.get("residual_share", 1.0))
+    if not 0 <= share <= 1:
+        raise ValueError("residual_share must be between 0 and 1")
+    p_tr = np.maximum(_to_euro(svr.predict(X_tr_u), share * s_tr, c_tr), floor)
+    p_va = np.maximum(_to_euro(svr.predict(X_va_u), share * s_va, c_va), floor)
+    pred_va = check_predictions(p_va, len(X_raw_va))
+    info = {"train_rmse": rmse(y_tr, p_tr), "inner_val_rmse": None, "best_iter_mean": None}
+    saved = {"svr": svr, "sc": sc, "ohe": ohe, "sw": sw, "med": med, "num_cols": num_cols, "cat_cols": cat_cols} if return_models else None
+    return pred_va, None, info, saved
+
+
+def _fit_rf_leaf_knn(X_raw_tr, y_tr, X_raw_va, cfg: ModelConfig, seed: int, return_models: bool):
+    """Random Forest Leaf-Proximity KNN (RF-Summary.pdf + MEMDA-Clase 7-KNN.pdf)."""
+    seed_everything(seed)
+    p = {
+        "pred_mode": "rate",  # "rate" | "resid"
+        "k": 25,
+        "power": 3.0,
+        "n_estimators": 500,
+        "max_depth": 13,
+        "min_samples_leaf": 5,
+        "max_features": 0.35,
+        "min_frequency": 10,
+        "drop_hte": False,
+        "cat_subset": "compact",  # "compact" | "svr_v31"
+        **cfg.params,
+    }
+    drop_hte = bool(p["drop_hte"])
+    tr_df, va_df, pipe = get_cached_fold_features(
+        X_raw_tr, y_tr, X_raw_va,
+        blocks=cfg.blocks, apply_clean=cfg.apply_clean,
+        native_na_applicable=cfg.native_na_applicable,
+        duration_mode=cfg.duration_mode, prior_slope_mode=cfg.prior_slope_mode,
+        cat_as_str=False, drop_prior_cols=cfg.drop_prior_cols,
+        drop_hte=drop_hte, n_cv_folds=5,
+    )
+    if p["cat_subset"] == "svr_v31":
+        tr_df = _append_smooth_numeric(tr_df, X_raw_tr)
+        va_df = _append_smooth_numeric(va_df, X_raw_va)
+        cat_list = SVR_KEY_CATS_V31
+    else:
+        cat_list = [
+            "PAISDEST", "ALOJAPRIN", "TRANSPRIN", "LODGING_REGIME", "PAQUETE", "MOTIV",
+            "TIPOVIAJ", "GASTO_ALOJA", "GASTO_TRANS", "GASTO_BAREST", "GASTO_ACT",
+            "GASTO_BIENDUR", "GASTO_RESTO", "NESTR_PPAL", "BLOQUE_ETAPAS", "INGR_HOG",
+        ]
+
+    num_cols = [c for c in tr_df.columns if pd.api.types.is_numeric_dtype(tr_df[c])]
+    if p.get("drop_num_cols"):
+        drop_n = set(p["drop_num_cols"])
+        num_cols = [c for c in num_cols if c not in drop_n]
+    cat_cols = [c for c in cat_list if c in tr_df.columns]
+    N_tr, N_va = tr_df[num_cols].to_numpy(float), va_df[num_cols].to_numpy(float)
+    med = np.where(np.isfinite(m := np.nanmedian(N_tr, axis=0)), m, 0.0)
+    N_tr = np.where(np.isfinite(N_tr), N_tr, med)
+    N_va = np.where(np.isfinite(N_va), N_va, med)
+
+    ohe = OneHotEncoder(handle_unknown="ignore", min_frequency=int(p["min_frequency"]), sparse_output=False)
+    X_tr_m = np.hstack([N_tr, ohe.fit_transform(tr_df[cat_cols].astype(object).fillna("NA"))])
+    X_va_m = np.hstack([N_va, ohe.transform(va_df[cat_cols].astype(object).fillna("NA"))])
+
+    rf = RandomForestRegressor(
+        n_estimators=int(p["n_estimators"]),
+        max_depth=int(p["max_depth"]),
+        min_samples_leaf=int(p["min_samples_leaf"]),
+        max_features=float(p["max_features"]),
+        random_state=seed,
+        n_jobs=int(os.environ.get("ETR_N_JOBS", "4")),
+    ).fit(X_tr_m, np.sqrt(y_tr))
+    L_tr, L_va = rf.apply(X_tr_m), rf.apply(X_va_m)
+    leaf_oh = OneHotEncoder(handle_unknown="ignore")
+    B_tr = leaf_oh.fit_transform(L_tr)
+    B_va = leaf_oh.transform(L_va)
+    sim = (B_va @ B_tr.T).toarray() / float(L_tr.shape[1])
+
+    k = min(int(p["k"]), len(y_tr))
+    power = float(p["power"])
+    idx = np.argpartition(-sim, kth=min(k, len(y_tr) - 1), axis=1)[:, :k]
+    rows = np.arange(len(X_raw_va))[:, None]
+    wt = np.maximum(sim[rows, idx], 1e-6) ** power
+    wt /= wt.sum(axis=1, keepdims=True)
+
+    s_tr = duration_scale(X_raw_tr, cfg.duration_mode)
+    s_va = duration_scale(X_raw_va, cfg.duration_mode)
+    if p["pred_mode"] == "resid":
+        assert pipe.prior_oof_tr_ is not None and pipe.prior_pred_va_ is not None
+        res_tr = (y_tr - pipe.prior_oof_tr_) / s_tr
+        p_va = np.maximum(pipe.prior_pred_va_ + (wt * res_tr[idx]).sum(axis=1) * s_va, 0.0)
+    else:
+        p_va = np.maximum((wt * (y_tr / s_tr)[idx]).sum(axis=1) * s_va, 0.0)
+
+    pred_va = check_predictions(p_va, len(X_raw_va))
+    tr_est = np.maximum(rf.predict(X_tr_m), 0.0) ** 2
+    info = {"train_rmse": rmse(y_tr, tr_est), "inner_val_rmse": None, "best_iter_mean": None}
+    saved = {"rf": rf, "ohe": ohe, "leaf_oh": leaf_oh, "B_tr": B_tr, "med": med} if return_models else None
+    return pred_va, None, info, saved
+
+
 MODEL_DISPATCH = {
     "linear_structural": _fit_linear_structural,
     "lgb_es": _fit_lgb_es,
@@ -948,7 +1240,9 @@ MODEL_DISPATCH = {
     "kernel_nystroem": _fit_kernel_nystroem,
     "multikernel_spline": _fit_multikernel_spline,
     "svr_resid": _fit_svr_resid,
+    "svr_v31": _fit_svr_v31,
     "knn_prior_resid": _fit_knn_prior_resid,
+    "rf_leaf_knn": _fit_rf_leaf_knn,
 }
 
 

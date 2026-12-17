@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .config import ID_COL, MODELS_DIR, SEED, SUBMISSIONS_DIR, TARGET, ensure_dirs, seed_everything
+from .evaluate import apply_recipe_postprocess
 from .models import ModelConfig, fit_predict_fold
 from .tracking import save_checkpoint
 from .validation import check_predictions, grouped_folds, load_test, load_train, make_groups, rmse
@@ -20,6 +21,8 @@ def _build_cfg(raw_cfg: dict, seed_mult: int = 1) -> ModelConfig:
     if seed_mult > 1 and mtype in ("lgb_es", "xgb_es_gpu", "cat_es"):
         default_seeds = 3 if mtype == "cat_es" else 5
         params["n_seeds"] = int(params.get("n_seeds", default_seeds)) * seed_mult
+    elif seed_mult > 1 and mtype == "rf_leaf_knn":
+        params["n_estimators"] = int(params.get("n_estimators", 500)) * seed_mult
     return ModelConfig(
         model_type=mtype,
         blocks=tuple(raw_cfg["blocks"]),
@@ -35,24 +38,112 @@ def _build_cfg(raw_cfg: dict, seed_mult: int = 1) -> ModelConfig:
     )
 
 
+def _match_keys(trips, columns):
+    # Use the same representation for missing answers in both survey files.
+    answers = trips[columns].astype("object").fillna("__NA__").astype(str)
+    return pd.util.hash_pandas_object(answers, index=False).to_numpy()
+
+
+def _match_repeated_trips(train, spending, trips, base_pred, tol):
+    """Prefer a full match. Only use groups whose bills differ by at most tol euros."""
+    full = [col for col in train if col not in ("MES", "ANYO")]
+    without_trip_type = [col for col in full if col != "TIPOVIAJ"]
+    prices = base_pred.copy()
+    matched = np.zeros(len(trips), dtype=bool)
+
+    for columns in (full, without_trip_type):
+        bills = pd.Series(spending).groupby(_match_keys(train, columns))
+        summary = bills.agg(["mean", "min", "max"])
+        consistent = summary["max"] - summary["min"] <= tol
+        lookup = summary.loc[consistent, "mean"]
+        estimates = lookup.reindex(_match_keys(trips, columns)).to_numpy(dtype=float)
+        use = ~matched & np.isfinite(estimates)
+        prices[use] = estimates[use]
+        matched |= use
+    return prices, matched
+
+
 def _exact_match_polish(
     X_train: pd.DataFrame, y_train: np.ndarray, X_test: pd.DataFrame, base_pred: np.ndarray, tol: float = 5.0
 ) -> tuple[np.ndarray, int]:
-    """Optional Stage-2 exact 90-col + 89-col (no-TIPOVIAJ) train lookup when matched targets agree within `tol` EUR."""
-    cols90 = [c for c in X_train.columns if c not in ("MES", "ANYO")]
-    cols89 = [c for c in cols90 if c != "TIPOVIAJ"]
-    polished = base_pred.copy()
-    matched = np.zeros(len(X_test), dtype=bool)
-    for cols in (cols90, cols89):
-        k_tr = pd.util.hash_pandas_object(X_train[cols].astype("object").fillna("__NA__").astype(str), index=False).to_numpy()
-        k_te = pd.util.hash_pandas_object(X_test[cols].astype("object").fillna("__NA__").astype(str), index=False).to_numpy()
-        df_lk = pd.DataFrame({"k": k_tr, "y": y_train}).groupby("k")["y"].agg(["mean", "min", "max"])
-        valid = df_lk[(df_lk["max"] - df_lk["min"]) <= tol]["mean"]
-        hits = pd.Series(k_te).map(valid).to_numpy(dtype=float)
-        take = (~matched) & np.isfinite(hits)
-        polished[take] = hits[take]
-        matched |= take
-    return np.maximum(polished, 0.0), int(matched.sum())
+    """Return nonnegative prices and the number of repeated trips."""
+    prices, matched = _match_repeated_trips(X_train, y_train, X_test, base_pred, tol)
+    return np.maximum(prices, 0.0), int(matched.sum())
+
+
+PERSON17_COLS = [
+    "SEXO", "EDAD", "CCAA_RESIDENCIA", "TAMAMU", "URBA",
+    "PAISNAC", "NACION", "PAISNACIO", "ECIVIL", "CONV",
+    "NIVELEST", "RELAECON", "SITPROF", "TIPHOGAR", "MH", "VIVSEC", "INGR_HOG",
+]
+
+
+def _log_nights(trips):
+    nights = pd.to_numeric(trips["NPERNOC"], errors="coerce").fillna(0.0)
+    return np.log1p(nights.to_numpy(float))
+
+
+def _tiered_respondent_knn_polish(
+    X_train: pd.DataFrame,
+    y_train: np.ndarray,
+    oof_train: np.ndarray,
+    X_test: pd.DataFrame,
+    base_pred: np.ndarray,
+    tol: float = 5.0,
+    lam: float = 0.35,
+    clip_lo: float = 0.55,
+    clip_hi: float = 1.80,
+    floor: float = 14.0,
+) -> tuple[np.ndarray, int, int]:
+    """Apply repeat matches first, then adjust other trips using similar profiles."""
+    prices, matched = _match_repeated_trips(X_train, y_train, X_test, base_pred, tol)
+
+    # 1. Find training trips with the same profile, destination and lodging type.
+    columns = PERSON17_COLS + ["PAISDEST", "PROVDEST", "ALOJAPRIN"]
+    train_keys = _match_keys(X_train, columns)
+    query_keys = _match_keys(X_test, columns)
+    by_profile = X_train.groupby(train_keys, sort=False).indices
+    train_nights = _log_nights(X_train)
+    query_nights = _log_nights(X_test)
+
+    # 2. Transfer a fraction of the observed price ratio, favouring similar stays.
+    adjusted = 0
+    for row in np.flatnonzero(~matched):
+        neighbours = by_profile.get(query_keys[row])
+        if neighbours is None:
+            continue
+        distance = np.abs(query_nights[row] - train_nights[neighbours])
+        weights = 1.0 / (0.25 + distance)
+        weights /= weights.sum()
+        ratios = y_train[neighbours] / np.maximum(oof_train[neighbours], floor)
+        factor = float(np.clip(np.sum(weights * ratios), clip_lo, clip_hi))
+        count = len(neighbours)
+        share = count / (count + (1.0 - lam) / max(lam, 1e-6))
+        prices[row] = max(prices[row] * ((1.0 - share) + share * factor), floor)
+        adjusted += 1
+
+    return np.maximum(prices, 0.0), int(matched.sum()), adjusted
+
+
+def _recipe_prices(train, spending, trips, recipe, seed, seed_mult):
+    """Fit the fixed recipe on train rows and return one pre-matching euro estimate per query."""
+    parts = {}
+    for i, member in enumerate(recipe["members"]):
+        cfg = _build_cfg(member["config"], seed_mult=seed_mult)
+        price, _, _, _ = fit_predict_fold(train, spending, trips, cfg, seed=seed + 500 * i)
+        parts[member["run_id"]] = price
+    return apply_recipe_postprocess(parts, recipe, trips)
+
+
+def _donor_prices(train, spending, recipe):
+    """Given training rows only, predict each row without its group, ignoring TIPOVIAJ in the grouping."""
+    groups = make_groups(train.drop(columns=["TIPOVIAJ"], errors="ignore"))
+    prices = np.empty(len(train))
+    for fold, (tr, va) in enumerate(grouped_folds(groups, repeat=777, n_folds=5)):
+        prices[va] = _recipe_prices(
+            train.iloc[tr], spending[tr], train.iloc[va], recipe, SEED + 60000 + 10 * fold, seed_mult=1
+        )
+    return check_predictions(prices, len(train))
 
 
 def main():
