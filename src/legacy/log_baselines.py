@@ -4,9 +4,9 @@ from pathlib import Path
 
 import numpy as np
 
-from .config import ALL_REPEATS, ROOT
-from .tracking import log_run
-from .validation import compute_diagnostics, get_dev_split
+from src.config import ALL_REPEATS, ROOT
+from src.evaluation.tracking import log_run
+from src.evaluation.validation import compute_diagnostics, get_dev_split
 
 CACHE = ROOT / "autoresearch" / "cache" / "lab"
 

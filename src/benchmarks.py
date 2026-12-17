@@ -16,14 +16,14 @@ from sklearn.neighbors import KNeighborsRegressor
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
-from .config import ALL_REPEATS, ID_COL, RECIPES_DIR, SEED, TARGET
-from .features import TRIP_PRIORS
-from .finalists import FINALISTS, forecast
-from .predict import _donor_prices, _recipe_prices, _tiered_respondent_knn_polish
-from .price_knn import _calibrate
-from .priors import duration_scale
-from .scorecard import scorecard
-from .validation import check_predictions, get_dev_split, grouped_folds
+from src.config import ALL_REPEATS, ID_COL, RECIPES_DIR, SEED, TARGET
+from src.preprocessing.features import TRIP_PRIORS
+from src.finalists import FINALISTS, forecast
+from src.prediction.predict import _donor_prices, _recipe_prices, _tiered_respondent_knn_polish
+from src.prediction.price_knn import _calibrate
+from src.modeling.priors import duration_scale
+from src.evaluation.scorecard import scorecard
+from src.evaluation.validation import check_predictions, get_dev_split, grouped_folds
 
 
 def main():

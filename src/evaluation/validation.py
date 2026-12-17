@@ -1,11 +1,11 @@
-"""Data loading, bit-for-bit grouped CV splits, and subgroup diagnostics."""
+"""Load survey data, create grouped folds and compute error diagnostics."""
 
 import sys
 
 import numpy as np
 import pandas as pd
 
-from .config import DATA_DIR, ID_COL, LOCKBOX_FRAC, N_FOLDS, NON_MARKET_LODGING, SEED, TARGET
+from src.config import DATA_DIR, ID_COL, LOCKBOX_FRAC, N_FOLDS, NON_MARKET_LODGING, SEED, TARGET
 
 
 def _load_csv(filename: str) -> pd.DataFrame:

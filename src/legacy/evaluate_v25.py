@@ -9,11 +9,10 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 
-from .config import ALL_REPEATS, NON_MARKET_LODGING, OOF_DIR, RECIPES_DIR, ROOT
-from .data_prep import make_groups
-from .tracking import load_oof, log_run
-from .train import v21_model_registry
-from .validation import compute_diagnostics, get_dev_split, grouped_folds, paired_bootstrap_ci, rmse
+from src.config import ALL_REPEATS, NON_MARKET_LODGING, OOF_DIR, RECIPES_DIR, ROOT
+from src.evaluation.tracking import load_oof, log_run
+from src.modeling.train import v21_model_registry
+from src.evaluation.validation import compute_diagnostics, get_dev_split, grouped_folds, make_groups, paired_bootstrap_ci, rmse
 
 
 def load_any_oof(spec: str) -> dict[int, np.ndarray]:

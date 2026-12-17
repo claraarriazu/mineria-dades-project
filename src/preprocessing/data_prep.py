@@ -1,12 +1,12 @@
-"""Stage 1: Data preparation ported cleanly from notebooks/01_eda_limpieza.Rmd."""
+"""Clean survey responses following notebooks/01_eda_limpieza.Rmd."""
 
 import re
 
 import numpy as np
 import pandas as pd
 
-from .config import NON_MARKET_LODGING
-from .validation import make_groups
+from src.config import NON_MARKET_LODGING
+from src.evaluation.validation import make_groups
 
 OWN_CAR = "Automóvil u otros vehículos particulares propios o cedidos"
 COMMUTE = "Desplazamiento al centro de trabajo"

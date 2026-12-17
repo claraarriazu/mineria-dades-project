@@ -1,4 +1,4 @@
-"""Stage 5: End-to-end reproducible submission pipeline from data/raw/."""
+"""Fit a saved recipe and adjust predictions for repeated trips."""
 
 import argparse
 import json
@@ -8,11 +8,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .config import ID_COL, MODELS_DIR, SEED, SUBMISSIONS_DIR, TARGET, ensure_dirs, seed_everything
-from .evaluate import apply_recipe_postprocess
-from .models import ModelConfig, fit_predict_fold
-from .tracking import save_checkpoint
-from .validation import check_predictions, grouped_folds, load_test, load_train, make_groups, rmse
+from src.config import ID_COL, MODELS_DIR, SEED, SUBMISSIONS_DIR, TARGET, ensure_dirs, seed_everything
+from src.evaluation.evaluate import apply_recipe_postprocess
+from src.modeling.models import ModelConfig, fit_predict_fold
+from src.evaluation.tracking import save_checkpoint
+from src.evaluation.validation import check_predictions, grouped_folds, load_test, load_train, make_groups, rmse
 
 
 def _build_cfg(raw_cfg: dict, seed_mult: int = 1) -> ModelConfig:

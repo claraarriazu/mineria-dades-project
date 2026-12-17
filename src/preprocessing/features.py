@@ -1,4 +1,4 @@
-"""Stage 2: Leak-free, domain-grounded feature engineering pipeline (zero snooping)."""
+"""Build survey features and cross-fitted cost estimates within each training fold."""
 
 import hashlib
 import os
@@ -7,10 +7,10 @@ import pickle
 import numpy as np
 import pandas as pd
 
-from .config import ARTIFACTS_DIR
-from .data_prep import COMMUTE, ORDINAL_MAPS, clean_frame
-from .geo import CCAA_CODE_TO_NAME, COASTAL_PROVS, dist_km, non_peninsular_crossing
-from .priors import (
+from src.config import ARTIFACTS_DIR
+from src.preprocessing.data_prep import COMMUTE, ORDINAL_MAPS, clean_frame
+from src.preprocessing.geo import CCAA_CODE_TO_NAME, COASTAL_PROVS, dist_km, non_peninsular_crossing
+from src.modeling.priors import (
     ANT_DAYS_MAP,
     GASTO_COLS,
     INGR_EUR_MAP,
@@ -60,7 +60,8 @@ LEGACY_BLOCKS = (
 )
 ALL_BLOCKS = (*LEGACY_BLOCKS, "v25_physics", "knn_peer")
 
-CACHE_VERSION = "v5_clean_v31"
+# Cached pipelines contain Python package paths. Rebuild them after the package move.
+CACHE_VERSION = "v6_preprocessing"
 
 # Newest first to preserve the priority of cumulative feature blocks.
 TRIP_PRIORS = {

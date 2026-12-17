@@ -1,4 +1,4 @@
-"""Stage 5: Strictly nested-CV stacking, monotone tail calibration, diagnostics, and recipe export."""
+"""Evaluate ensembles with nested cross-validation and export their recipes."""
 
 import argparse
 import json
@@ -9,10 +9,10 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 
-from .config import EXPERIMENTS_DIR, NON_MARKET_LODGING, RECIPES_DIR, ensure_dirs
-from .tracking import load_oof, load_runs, log_run
-from .train import v21_model_registry
-from .validation import compute_diagnostics, get_dev_split, grouped_folds, rmse
+from src.config import EXPERIMENTS_DIR, NON_MARKET_LODGING, RECIPES_DIR, ensure_dirs
+from src.evaluation.tracking import load_oof, load_runs, log_run
+from src.modeling.train import v21_model_registry
+from src.evaluation.validation import compute_diagnostics, get_dev_split, grouped_folds, rmse
 
 
 def _fit_nnls_weights(P: np.ndarray, y: np.ndarray, reg_l2: float = 8000.0) -> np.ndarray:

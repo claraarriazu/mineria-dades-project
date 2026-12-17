@@ -1,8 +1,8 @@
-"""Anchor the repeated-fold error formulas. Run with uv run python tests/test_scorecard.py."""
+"""Anchor the repeated-fold error formulas. Run with uv run --frozen python -m tests.test_scorecard."""
 
 import numpy as np
 
-from src.scorecard import metrics, scorecard
+from src.evaluation.scorecard import metrics, scorecard
 
 
 def test_pooled_metrics():

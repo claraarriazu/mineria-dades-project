@@ -1,4 +1,4 @@
-"""Stage 2: Leak-free structural priors and fixed hierarchical empirical-Bayes encoding."""
+"""Estimate trip costs and encode categories from training trips only."""
 
 import numpy as np
 import pandas as pd
@@ -7,23 +7,23 @@ from sklearn.linear_model import PoissonRegressor, Ridge, TweedieRegressor
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from .config import NON_MARKET_LODGING
+from src.config import NON_MARKET_LODGING
 
-from .data_prep import COMMUTE, ORDINAL_MAPS, clean_frame
-from .external_ine import (
+from src.preprocessing.data_prep import COMMUTE, ORDINAL_MAPS, clean_frame
+from src.preprocessing.external_ine import (
     CCAA_GDP_PC,
     INE_NATIONAL_ADR_AUG25,
     INE_PROV_ADR_AUG25,
     INE_STAR_ADR_AUG25,
     INE_STAR_ADR_MULT,
 )
-from .geo import (
+from src.preprocessing.geo import (
     CCAA_CODE_TO_NAME,
     COASTAL_PROVS,
     dist_km,
     non_peninsular_crossing,
 )
-from .validation import grouped_folds, make_groups
+from src.evaluation.validation import grouped_folds, make_groups
 
 HIGH_SPEND_ACTI = [
     "ACTI_RELAX", "ACTI_NAVEGA", "ACTI_VISITASCULTU", "ACTI_CIUDADES",

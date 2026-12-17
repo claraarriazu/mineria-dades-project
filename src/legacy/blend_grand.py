@@ -14,9 +14,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .config import ID_COL, RECIPES_DIR, ROOT, SUBMISSIONS_DIR, TARGET
-from .predict import _exact_match_polish
-from .validation import check_predictions, load_test, load_train
+from src.config import ID_COL, RECIPES_DIR, ROOT, SUBMISSIONS_DIR, TARGET
+from src.prediction.predict import _exact_match_polish
+from src.evaluation.validation import check_predictions, load_test, load_train
 
 
 def _run_retrain(src_csv: Path, leg_csv: Path, recipe_path: Path):
@@ -29,7 +29,7 @@ def _run_retrain(src_csv: Path, leg_csv: Path, recipe_path: Path):
     ]
     subprocess.run(
         [
-            *base_cmd, "python", "-m", "src.predict",
+            *base_cmd, "python", "-m", "src.prediction.predict",
             "--recipe", str(recipe_path),
             "--output", str(src_csv),
             "--bag-folds", "5",

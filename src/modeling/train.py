@@ -1,4 +1,4 @@
-"""Stage 2-4 runner: clean v21 ablation & strictly leak-free grouped CV runner."""
+"""Run grouped validation for individual models in the original experiment registry."""
 
 import argparse
 import time
@@ -9,16 +9,16 @@ warnings.filterwarnings("ignore", message=".*eval_set.*")
 
 import numpy as np
 
-from .config import ALL_REPEATS, SEED
-from .features import ALL_BLOCKS, LEGACY_BLOCKS
-from .models import ModelConfig, fit_predict_fold
-from .priors import (
+from src.config import ALL_REPEATS, SEED
+from src.preprocessing.features import ALL_BLOCKS, LEGACY_BLOCKS
+from src.modeling.models import ModelConfig, fit_predict_fold
+from src.modeling.priors import (
     CleanNightlyRidgePrior,
     CompactTreeNightlyPrior,
     PayerPoissonPrior,
 )
-from .tracking import log_run, save_oof
-from .validation import check_predictions, compute_diagnostics, get_dev_split, grouped_folds, rmse
+from src.evaluation.tracking import log_run, save_oof
+from src.evaluation.validation import check_predictions, compute_diagnostics, get_dev_split, grouped_folds, rmse
 
 
 def run_cv_experiment(

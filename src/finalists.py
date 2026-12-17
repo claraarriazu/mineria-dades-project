@@ -13,12 +13,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .config import DATA_DIR, ID_COL, RECIPES_DIR, SEED, TARGET
-from .features import LEGACY_BLOCKS, get_cached_fold_features
-from .models import _price_weighted_cost, fit_predict_fold
-from .predict import _build_cfg, _tiered_respondent_knn_polish
-from .price_knn import _calibrate
-from .validation import check_predictions, load_test, load_train
+from src.config import DATA_DIR, ID_COL, RECIPES_DIR, SEED, TARGET
+from src.preprocessing.features import LEGACY_BLOCKS, get_cached_fold_features
+from src.modeling.models import _price_weighted_cost, fit_predict_fold
+from src.prediction.predict import _build_cfg, _tiered_respondent_knn_polish
+from src.prediction.price_knn import _calibrate
+from src.evaluation.validation import check_predictions, load_test, load_train
 
 
 def main():

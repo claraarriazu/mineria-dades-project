@@ -1,4 +1,4 @@
-"""Lightweight agent-native experiment tracking, OOF cache, and checkpointing."""
+"""Record experiments and store out-of-fold predictions and fitted models locally."""
 
 import json
 import pickle
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .config import EXPERIMENTS_DIR, MODELS_DIR, OOF_DIR, ROOT, ensure_dirs
+from src.config import EXPERIMENTS_DIR, MODELS_DIR, OOF_DIR, ROOT, ensure_dirs
 
 RUNS_LOG = EXPERIMENTS_DIR / "runs.jsonl"
 SUMMARY_MD = EXPERIMENTS_DIR / "summary.md"

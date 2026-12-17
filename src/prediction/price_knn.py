@@ -4,10 +4,10 @@ import numpy as np
 import pandas as pd
 from scipy.spatial.distance import cdist
 
-from .config import NON_MARKET_LODGING
-from .data_prep import clean_frame
-from .predict import PERSON17_COLS
-from .validation import check_predictions, make_groups
+from src.config import NON_MARKET_LODGING
+from src.preprocessing.data_prep import clean_frame
+from src.prediction.predict import PERSON17_COLS
+from src.evaluation.validation import check_predictions, make_groups
 
 
 def _coordinates(trips, prices):

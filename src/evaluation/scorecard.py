@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from .validation import grouped_folds, rmse
+from src.evaluation.validation import grouped_folds, rmse
 
 
 def metrics(actual, forecasts):

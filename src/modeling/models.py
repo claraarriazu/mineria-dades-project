@@ -1,4 +1,4 @@
-"""Stage 3 & 4: Lecture-aligned model families (GBDT, Bagging/RF/ET, SVR, KNN) with leak-free CV."""
+"""Fit one spending predictor per fold and convert its forecasts to euros."""
 
 import os
 import warnings
@@ -17,17 +17,17 @@ from sklearn.preprocessing import OneHotEncoder, SplineTransformer, StandardScal
 from sklearn.svm import SVR
 from xgboost import XGBRegressor
 
-from .config import NON_MARKET_LODGING, SEED, seed_everything
-from .data_prep import duplicate_sample_weights, train_outlier_weights
-from .features import ALL_BLOCKS, SVR_KEY_CATS_V31, FeaturePipeline, get_cached_fold_features
-from .priors import (
+from src.config import NON_MARKET_LODGING, SEED, seed_everything
+from src.preprocessing.data_prep import duplicate_sample_weights, train_outlier_weights
+from src.preprocessing.features import ALL_BLOCKS, SVR_KEY_CATS_V31, FeaturePipeline, get_cached_fold_features
+from src.modeling.priors import (
     CleanNightlyRidgePrior,
     GroupedKNNPriorResidual,
     PayerPoissonPrior,
     crossfit_prior,
     duration_scale,
 )
-from .validation import check_predictions, grouped_folds, make_groups, rmse
+from src.evaluation.validation import check_predictions, grouped_folds, make_groups, rmse
 
 warnings.filterwarnings("ignore", category=UserWarning, module="lightgbm")
 warnings.filterwarnings("ignore", message=".*eval_set.*")
