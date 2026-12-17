@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary
 
-The tree ensemble in [trees.py](trees.py) (`162.60` 3-seed mean in `trees-results.tsv`) is a major step up from standalone KNN (`182.46`), **but it is currently leaving several euros of RMSE on the table—and carrying a serious extrapolation risk on `test.csv`.**
+The tree ensemble in [trees.py](../trees.py) (`162.60` 3-seed mean in `trees-results.tsv`) is a major step up from standalone KNN (`182.46`), **but it is currently leaving several euros of RMSE on the table—and carrying a serious extrapolation risk on `test.csv`.**
 
 Three verified issues are actively holding the score back:
 1. **The linear `(NPERNOC + 10)^1.0` rate multiplier breaks down on long trips**—both in dev (`América` 37–43 nights) and in `test.csv` (which contains unseen `NPERNOC = 83, 110, 174`). Switching to a sublinear scaling `(n + 5)^0.65` immediately cut standalone `HGB` repeat-0 RMSE by **`-3.50 €`** (`180.69 → 177.19`), and combining `(n + 5)^0.65` with `Tweedie (p = 1.7)` cut standalone `XGB` repeat-0 RMSE by **`-1.75 €`** (`172.15 → 170.40`).
@@ -55,7 +55,7 @@ Key takeaways:
 
 ### 3.1 The Linear `(NPERNOC + 10)` Multiplier Breaks at Long Stays & Extrapolates in `test.csv`
 
-Both [trees.py](trees.py), [xgb.py](xgb.py), and [cat.py](cat.py) copied KNN's target `y / (NPERNOC + 10)` and multiply predictions back by `(NPERNOC + 10)`.
+Both [trees.py](../trees.py), [xgb.py](../xgb.py), and [cat.py](../cat.py) copied KNN's target `y / (NPERNOC + 10)` and multiply predictions back by `(NPERNOC + 10)`.
 
 1. **The empirical rate `y / (NPERNOC + 10)` is strongly non-flat (inverted U-shape) in `train.csv`:**
 
@@ -101,7 +101,7 @@ Both [trees.py](trees.py), [xgb.py](xgb.py), and [cat.py](cat.py) copied KNN's t
 
 ### 3.3 Random Forest Is Unaligned & Over-Weighted
 
-- In [trees.py](trees.py), `rf` has **RMSE `200.40`** (repeat-0: `201.78`), yet receives **20% weight** in the 5-member equal average.
+- In [trees.py](../trees.py), `rf` has **RMSE `200.40`** (repeat-0: `201.78`), yet receives **20% weight** in the 5-member equal average.
 - On repeat 0, `RF` on `log1p(y) + Duan smearing` got worse (`217.04, std = 33.21`) due to noisy tree leaf `expm1` amplification, whereas a simple **`Ridge on log1p(y) + spline(log1p(NPERNOC)) + Duan smearing`** already beat `RF` at **`198.50`** with less than half the fold variance (`std = 7.98` vs `18.53`).
 
 ### 3.4 Secondary Pipeline Checks (Ruled Out / Verified)
@@ -146,7 +146,7 @@ XGBoost gain importances (fold 0, `XGB gamma (n+10)`) show heavy concentration o
 
 ## 5. Recommended Strategic Roadmap
 
-Ordered by expected RMSE gain per unit of effort (all compliant with [competition rules](../docs/competition.md#rules) and [AGENTS.md](../AGENTS.md)):
+Ordered by expected RMSE gain per unit of effort (all compliant with [competition rules](../../docs/competition.md#rules) and [AGENTS.md](../../AGENTS.md)):
 
 1. **Fix the Duration Scaling & Loss Function Across All GBDTs (Highest Immediate ROI)**
    - Sweep `(NPERNOC + c)^p` ($c \in \{2, 5, 8, 10\}, p \in \{0.5, 0.65, 0.75, 0.85, 1.0\}$) and cap/smooth the back-multiplier for `NPERNOC > 60` (or predict with a smooth duration baseline `init_score` from Ridge/Spline on `log1p(y)`).
@@ -159,4 +159,4 @@ Ordered by expected RMSE gain per unit of effort (all compliant with [competitio
 4. **Principled Ensembling & Variance Control**
    - Bag every stochastic model (`N_BAG >= 3`, including `cat` and `cat_rmse` caches) so CV comparisons aren't corrupted by single-seed noise.
    - Replace the unweighted `1/5` mean with **nested out-of-fold regularized non-negative stacking** (or Ridge with non-negative weights / simplex optimization on repeat-averaged OOF predictions), testing whether re-including `knn` (`~5–10%`) helps once GBDT weights are properly balanced.
-   - **Overfitting guard:** Since the 20% lockbox was already opened once ([NOTES.md](NOTES.md#L181-L191)), rely strictly on **nested OOF** for stacking/calibration, check stability across all 3 CV repeats and 15 folds, and prefer simpler structural improvements (like sublinear duration scaling + Tweedie + LightGBM diversity) over fine-tuning dozens of hyperparameters on the same dev splits.
+   - **Overfitting guard:** Since the 20% lockbox was already opened once ([NOTES.md](../NOTES.md#L181-L191)), rely strictly on **nested OOF** for stacking/calibration, check stability across all 3 CV repeats and 15 folds, and prefer simpler structural improvements (like sublinear duration scaling + Tweedie + LightGBM diversity) over fine-tuning dozens of hyperparameters on the same dev splits.

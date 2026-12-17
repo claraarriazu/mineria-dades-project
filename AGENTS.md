@@ -7,45 +7,50 @@ This is a university data-mining course project ("Mineria de dades") for the pri
 
 - **Task:** regression. Predict `GASTOFI_TOTAL`, the total spending of a trip in euros. Each row is one trip from a Spanish travel survey (August 2025).
 - **Metric:** RMSE on the raw euro scale. Lower is better.
-- **Deadline:** Thu 17 Dec 2026, 15:00 Madrid time. Max 5 submissions per day and 2 final selections.
+- **Deadline:** Thu 17 Dec 2026, 14:00 Madrid time for the course. Kaggle closes at 15:00. Max 5 submissions per day and 2 final selections.
 - The grade depends on the **process**, not only the leaderboard: EDA, preprocessing, validation, model comparison, feature engineering, interpretation, code quality and reproducibility.
+
+The defense requires methods taught in this course. Check the [defense instructions](https://campusvirtual.ub.edu/mod/resource/view.php?id=7615524) and [course references](MODELS_KAGGLE.md) before new experiments, including auxiliary models and ensemble members. Flag unclear coverage for instructor confirmation. Document every method explored and the role of AI.
 
 Read these before doing modelling work:
 - [docs/competition.md](docs/competition.md): the full competition text from Kaggle (overview, evaluation, column descriptions, rules, timeline and open questions).
 - [docs/data-notes.md](docs/data-notes.md): verified facts about the CSVs (shapes, missingness, quirks).
 
 ## Repository structure
-```
-AGENTS.md            # this file (CLAUDE.md just imports it)
-README.md
-docs/
-  competition.md     # Kaggle competition text + rules
-  data-notes.md      # verified data facts
-data/
-  raw/               # train.csv, test.csv as downloaded from Kaggle (never modify)
-  processed/         # derived datasets written by our code
-notebooks/
-  01_eda_limpieza.Rmd  # 1st delivery: EDA, cleaning, new variables (R) -> data/processed/*_clean.{csv,rds}
-  02_modelo_knn.Rmd    # KNN model delivery (R)
-autoresearch/        # current spending model: start with autoresearch/CURRENT.md; KNN-only loop: autoresearch/program.md
-pyproject.toml       # Python dependencies, managed with uv (uv.lock pins versions)
-submissions/         # generated submission CSVs
-```
-`data/raw/`, `data/processed/` and `submissions/` are tracked in git with an empty `.gitkeep` only. Their **contents are git-ignored** because of the competition's no-redistribution rule. Everyone must use these exact paths, and code must load data from `data/raw/train.csv` and `data/raw/test.csv` using paths relative to the repo root.
 
-Planned, to be created as needed: `src/` for reusable pipeline code.
+Start with [README.md](README.md) for reproduction and [MODELS_KAGGLE.md](MODELS_KAGGLE.md) for links to the defense.
+
+```text
+notebooks/            # EDA and the first KNN model in R
+docs/                 # Competition rules, data notes and course materials
+src/
+  config.py           # Paths, seeds and constants
+  benchmarks.py       # Slide 7 comparisons
+  finalists.py        # Export the two final submissions
+  preprocessing/      # Cleaning, geography, hotel rates and features
+  modeling/           # Cost estimates, model families and training
+  evaluation/         # Group splits, metrics, comparisons and tracking
+  prediction/         # Recipe execution and calibration
+  legacy/             # Earlier model combinations
+experiments/          # Recipes, run log and historical summaries
+autoresearch/         # Earlier trials and archived reports
+presentation/         # Slides, scripts and submission register
+tests/                # Metric checks and submission validation
+```
+
+`data/raw/`, `data/processed/` and `submissions/` are tracked in git with an empty `.gitkeep` only. Their **contents are git-ignored** because of the competition's no-redistribution rule. Everyone must use these exact paths, and code must load data from `data/raw/train.csv` and `data/raw/test.csv` using paths relative to the repo root.
 
 ## Setup
 - **Data:** each team member downloads `train.csv` and `test.csv` from the Kaggle competition's Data tab and puts them in `data/raw/`. Keep the file names unchanged.
 - If `data/raw/train.csv` is missing, tell the user to download it. Don't look for the data anywhere else.
-- Python is managed with **uv**, never pip. `uv sync` creates `.venv` from `pyproject.toml` / `uv.lock`, `uv run <script>` runs code in it, and `uv add <pkg>` adds a dependency. PyTorch comes from the CUDA 12.8 index, so it uses the GPU (an RTX 3060 on the WSL machine).
-- Python 3.14 on Windows. Currently installed: `pandas`, `numpy`, `scikit-learn`, `matplotlib`.
+- Use uv for Python. Run `uv sync --frozen --python 3.13` and `uv run --frozen python -m src.finalists --help` from the repository root. Historical scripts that import PyTorch need `uv run --extra autoresearch`.
+- On Linux and WSL prefix training and prediction commands with `OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 ETR_N_JOBS=1`.
 - R 4.2 (`C:/Program Files/R/R-4.2.1`) with `rmarkdown` and `knitr` for the `.Rmd` deliveries. Knit from RStudio; the notebooks resolve paths to the repo root themselves.
 - Add other libraries (e.g. `lightgbm`, `catboost`, `xgboost`, `seaborn`) with `uv add` when you introduce them.
 - Read the CSVs with the default UTF-8 encoding. On the Windows console set `PYTHONIOENCODING=utf-8` so accents print correctly.
 
 ## Running / workflows
-- **Validation:** use K-fold CV on `train.csv` (e.g. 5-fold, shuffled, fixed seed) and report the mean ± std of RMSE in euros. Train and test both come from the same month, so a random split is valid. Don't tune against the public leaderboard (rule 11).
+- **Validation:** use the 4,823 development rows and five grouped folds with repeats 0, 1, 2 and 100. Keep identical predictor rows together. Report the mean ± sample standard deviation of fold RMSE in euros. Don't tune against the public leaderboard (rule 11).
 - **Log target:** if you train on `log1p(GASTOFI_TOTAL)`, transform predictions back with `expm1` **before** computing RMSE.
 - **Leakage:** fit all preprocessing (imputers, encoders, target encoding, scalers) inside the CV folds, e.g. in an sklearn `Pipeline`.
 - **Submission:** write `ID,GASTOFI_TOTAL` with a header, one row per `test.csv` ID in the same order, and numeric predictions only. There's no `sample_submission.csv`, so build it from `test.csv`. Before saving, check that the row count is 1509 and there are no NaNs or negative predictions.

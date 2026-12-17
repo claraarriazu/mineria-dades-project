@@ -4,7 +4,9 @@
 
 Editeu **Defensa_ETR.pptx** amb PowerPoint. Les notes de cada diapositiva inclouen el guió, el temps i les fonts. Tenim **10 minuts**. El guió dura uns 9 min 20 s i les diapositives 14 i 15 estan ocultes per a preguntes.
 
-**Falta completar** el grup, l’ID de Kaggle, la universitat, el grau i el correu de cada membre a la portada, i els responsables de cada fase a la diapositiva 3.
+La portada recull les dades del grup 6. La diapositiva 3 atribueix les fases 1–3 a tot l’equip i les fases 4–6 a la Laia Noguer. Mantingueu aquesta informació coherent amb el guió.
+
+Consulteu la [guia de reproducció](../README.md#reproducció) i el [mapa de la diapositiva 7](../README.md#mapa-de-la-diapositiva-7). Els enllaços de les diapositives 8 i 9 apunten a cada recepta a `main`. Si moveu fitxers, reviseu també les notes i els enllaços del PDF.
 
 ## Què defensem
 

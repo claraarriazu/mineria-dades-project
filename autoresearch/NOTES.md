@@ -1,6 +1,6 @@
 # autoresearch journal
 
-Experiments in chronological order. Start with [the current model and validation protocol](CURRENT.md). Use this journal to look up the evidence for a specific decision.
+Experiments in chronological order. Start with [the final models and validation protocol](../README.md) or the [v26 snapshot](archive/2026-12-13-v26.md). Use this journal to look up the evidence for a specific decision.
 
 ## Baseline
 Naive KNN from notebooks/02_modelo_knn.Rmd ported to PyTorch: all columns, one-hot + median impute + standardize, Euclidean, k=6, target in euros. Scored on raw train.csv (the R notebook used the cleaned data minus 3 outliers, so numbers differ slightly).

@@ -20,7 +20,7 @@ Your concern has two distinct parts—and **both are confirmed empirically**:
 
 | Log | Model Family | Rows Logged | Best Score | Median Score | P10 Score |
 |---|---|---:|---:|---:|---:|
-| `results.tsv` | KNN ([train.py](train.py)) | 99 *(27 kept)* | 182.46 | 189.23 | 185.51 |
+| `results.tsv` | KNN ([train.py](../train.py)) | 99 *(27 kept)* | 182.46 | 189.23 | 185.51 |
 | `boosting-results.tsv` | HGB (raw euros) | 122 | 175.93 | 185.78 | 177.52 |
 | `xgboost-results.tsv` | XGB CPU (raw euros) | 65 | 177.83 | 187.39 | 181.75 |
 | `xgboost-results-cuda.tsv` | XGB GPU (raw euros) | 65 | 178.77 | 188.09 | 182.29 |
@@ -40,7 +40,7 @@ Using 3-repeat-averaged OOF predictions on dev (so clustered duplicate trips are
   - `xgb1` (`Gamma`, 1 seed): **`167.52`** *(15-fold: `169.70`)*
   - `cat_rmse` (`RMSE`, cached seed 0): **`169.57`** *(15-fold: `172.23`)*
   - `hgb` (`Gamma`): **`170.50`** *(15-fold: `174.76`)*
-  - `knn` (cached, [train.py](train.py)): **`180.41`** *(15-fold: `182.46`)*
+  - `knn` (cached, [train.py](../train.py)): **`180.41`** *(15-fold: `182.46`)*
   - `rf` (raw euros, one-hot): **`199.94`** *(15-fold: `200.40`)*
 
 - **Does adding each model actually improve generalization?**
@@ -70,7 +70,7 @@ The KNN trajectory itself illustrates the exact pattern:
 
 ## 3. Why KNN-Inherited Choices Are Hurting the Tree Models
 
-Every major assumption below was carried over from KNN (or from raw-euro sweeps) into [trees.py](trees.py) / [xgb.py](xgb.py) / [cat.py](cat.py) without testing whether it fits trees:
+Every major assumption below was carried over from KNN (or from raw-euro sweeps) into [trees.py](../trees.py) / [xgb.py](../xgb.py) / [cat.py](../cat.py) without testing whether it fits trees:
 
 ### 3.1 `NIGHT_OFFSET = 10.0` (`y / (NPERNOC + 10)^1.0`) — A KNN Crutch That Misfires on Trees
 
@@ -96,7 +96,7 @@ Because `trees.py`, `xgb.py`, and `cat.py` multiply predictions by `(NPERNOC + 1
 
 ### 3.2 Unnormalized `sample_weight = (NPERNOC + 10)^2` Accidentally Disabled XGBoost Regularization
 
-In [xgb.py](xgb.py), `min_child_weight = 12` and `reg_lambda = 5.0` were carried over from the unweighted (`w = 1`) squared-error sweep (`xgboost-results-cuda.tsv`). When `sample_weight = (NPERNOC + 10)^2`:
+In [xgb.py](../xgb.py), `min_child_weight = 12` and `reg_lambda = 5.0` were carried over from the unweighted (`w = 1`) squared-error sweep (`xgboost-results-cuda.tsv`). When `sample_weight = (NPERNOC + 10)^2`:
 - `w` ranges from **`121`** (`NPERNOC=1`) to **`10,201`** (`NPERNOC=91`), with **mean `387.2`**.
 - Under `reg:gamma`, every single row has Hessian $h_i \approx w_i \ge 121 \gg 12$. Thus `min_child_weight = 4`, `12`, and `24` (all tested in `trees-results.tsv`!) were **all effectively zero** (allowing 1-row leaves!), and `reg_lambda = 5.0` was **~387× weaker** than intended.
 - **15-Fold Proof:** Normalizing `w` to mean `1.0` at `mcw = 12` made XGB **`+3.54 €` worse (`169.70 → 173.24`)**, and `mcw = 4` got **`171.41` (`+1.71 €` worse)**. Why? Because `mcw = 12` is too restrictive for rare expensive clusters (`América` has only 46 rows in dev!), so unnormalized `w ~ 387` only worked by *accidentally* turning `mcw` off (`~0.03`). Proper `min_child_weight` (`~0.5–2` at `mean(w)=1`) and `reg_lambda` have never actually been tuned on the rate target.
