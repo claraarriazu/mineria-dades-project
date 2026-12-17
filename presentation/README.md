@@ -8,6 +8,8 @@ La portada recull les dades del grup 6. La diapositiva 3 atribueix les fases 1�
 
 Consulteu la [guia de reproducció](../README.md#reproducció) i el [mapa de la diapositiva 7](../README.md#mapa-de-la-diapositiva-7). Els enllaços de les diapositives 8 i 9 apunten a cada recepta a `main`. Si moveu fitxers, reviseu també les notes i els enllaços del PDF.
 
+La carpeta [preparacio/](preparacio/) conté material d’estudi intern de l’equip, que no forma part del lliurament: el [guió final](preparacio/Guion_Final.docx), el [guió anterior](preparacio/Guion_Defensa.docx) i la [guia dels models](preparacio/Guia_Models_Defensa.docx).
+
 ## Què defensem
 
 - **Tarifa 3** és la primera opció. Va obtenir menys error en els 20 plecs de validació. L’RMSE mitjà va ser de 128,76 €, davant dels 135,24 € de v26 compacta.

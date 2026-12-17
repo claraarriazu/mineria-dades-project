@@ -8,6 +8,26 @@ Prediem la despesa total d’un viatge en euros (`GASTOFI_TOTAL`) a partir de l�
 
 [Com executar el projecte](#reproducció) · [PowerPoint](presentation/Defensa_ETR.pptx) · [PDF](presentation/Defensa_ETR.pdf) · [Models i temari](MODELS_KAGGLE.md) · [Guia d’edició](presentation/README.md)
 
+## Guia per al professor
+
+Cada apartat de les instruccions de la defensa, amb la diapositiva i el lloc del repositori on es pot comprovar.
+
+| Apartat | Diapositiva | On mirar |
+|---|---|---|
+| S1 Negoci i KPI | 2 | [Normes i mètrica](docs/competition.md) i [fórmules dels KPI](src/evaluation/scorecard.py) |
+| S2 Metodologia CRISP-DM | 3 | [Del qüestionari a la predicció](#del-qüestionari-a-la-predicció) |
+| S3 EDA, absents, outliers i repetits | 4 | [Quadern d’EDA](notebooks/01_eda_limpieza.Rmd) i [descripció dels CSV](docs/data-notes.md) |
+| S3 Enginyeria de variables i dades de l’INE | 5 | [Variables](src/preprocessing/features.py#L469), [tarifes de l’INE](src/preprocessing/external_ine.py) i [costos](src/modeling/priors.py#L1715) |
+| S4 Preparació i validació | 6 | [Particions per grups](src/evaluation/validation.py#L53-L60) |
+| S5 Models de classe i taula resum | 7 | [Models i temari](MODELS_KAGGLE.md), [mapa de la diapositiva 7](#mapa-de-la-diapositiva-7) i [codi de comparació](src/benchmarks.py) |
+| S6 Finalista alternatiu: v26 compacta | 8 | [Recepta de v26 compacta](src/finalists.py#L75-L94) |
+| S6 Model escollit: Tarifa 3 | 9 | [Recepta de Tarifa 3](src/finalists.py#L46-L72) |
+| S6 Validació, biaix i sobreajust | 10, 11 i annex 14 | [Com llegir els resultats](#com-llegir-els-resultats) i [registre de la defensa](presentation/Registre_ETR.md) |
+| Reproducció | Annex 15 | [Reproducció](#reproducció) |
+| Fonts i ús de la IA | 13 | [Fonts i ús de la IA](#fonts-i-ús-de-la-ia) |
+
+Els dos lliuraments es generen només amb `src/finalists.py` i els mòduls de `src/` que importa. Les carpetes [`autoresearch/`](autoresearch/) i [`src/legacy/`](src/legacy/) són **codi històric** de les proves anteriors i no intervenen en els finalistes.
+
 El [registre de 43 enviaments](presentation/Registre_ETR.md) inclou **els dos finalistes i 41 enviaments més**. La [diapositiva 7](presentation/Defensa_ETR.pdf#page=7) compara deu models en els mateixos 20 plecs, incloses referències internes sense enviament propi.
 
 ## Finalistes
